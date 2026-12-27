@@ -103,30 +103,75 @@
     ALL = p ? [...BASE, ...MINE] : BASE;
     byKey = new Map(ALL.map(q => [keyOf(q), q]));
   }
-  function importPack() {
-    const pick = document.createElement('input');
-    pick.type = 'file';
-    pick.accept = '.json,application/json';
-    pick.hidden = true;
-    pick.addEventListener('change', async () => {
-      const file = pick.files[0];
-      pick.remove();
-      if (!file) return;
+  async function keepPack(data) {
+    const p = readPack(data);
+    try { await store('readwrite', s => s.put(p, 'mine')); } catch { throw new Error('เบราว์เซอร์นี้เก็บข้อสอบไม่ได้ ถ้าเปิดแบบส่วนตัวอยู่ ให้เปิดหน้าต่างปกติแล้วลองใหม่'); }
+    usePack(p);
+    showHome();
+    return p.questions.length;
+  }
+  // ไฟล์บนเว็บถูกเข้ารหัส AES-256-GCM ไว้ เปิดได้ด้วยรหัสในลิงก์เท่านั้น รหัสอยู่หลัง # จึงไม่ถูกส่งไปที่เซิร์ฟเวอร์
+  const codeIn = v => (v.trim().match(/(?:^|[#&]pack=)([A-Za-z0-9_-]{43})$/) || [])[1];
+  async function unlockPack(code) {
+    let file;
+    try {
+      const res = await fetch('pack.bin', { cache: 'no-cache' });
+      if (!res.ok) throw 0;
+      file = await res.arrayBuffer();
+    } catch { throw new Error('โหลดชุดข้อสอบไม่ได้ เช็กอินเทอร์เน็ตแล้วลองใหม่'); }
+    try {
+      const raw = Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/') + '='), c => c.charCodeAt(0));
+      const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+      const open = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: file.slice(0, 12) }, key, file.slice(12));
+      return JSON.parse(new TextDecoder().decode(open));
+    } catch { throw new Error('รหัสไม่ถูกต้อง คัดลอกลิงก์มาทั้งบรรทัดแล้วลองใหม่'); }
+  }
+  function importPack(code) {
+    const box = document.createElement('dialog');
+    box.className = 'sheet';
+    box.setAttribute('aria-labelledby', 'sheet-title');
+    box.innerHTML = `
+      <form method="dialog">
+        <h2 id="sheet-title">นำเข้าชุดข้อสอบ</h2>
+        <label for="sheet-code">วางลิงก์หรือรหัสที่ได้รับ</label>
+        <input id="sheet-code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <p class="say" role="status"></p>
+        <div class="acts"><button class="btn main" type="submit" data-go>นำเข้า</button><button class="btn" type="button" data-file>เลือกไฟล์ .json</button><button class="btn" type="button" data-shut>ปิด</button></div>
+        <input type="file" accept=".json,application/json" hidden>
+      </form>`;
+    document.body.append(box);
+    const $ = q => box.querySelector(q), say = $('.say'), input = $('#sheet-code'), file = $('[type=file]');
+    const work = async job => {
+      box.querySelectorAll('.acts .btn').forEach(b => { b.disabled = true; });
+      say.textContent = 'กำลังนำเข้า';
       try {
-        let data;
-        try { data = JSON.parse(await file.text()); } catch { data = null; }
-        const p = readPack(data);
-        try { await store('readwrite', s => s.put(p, 'mine')); } catch { throw new Error('เบราว์เซอร์นี้เก็บไฟล์ไม่ได้ ถ้าเปิดแบบส่วนตัวอยู่ ให้เปิดหน้าต่างปกติแล้วลองใหม่'); }
-        usePack(p);
-        showHome();
-        window.alert(`นำเข้าแล้ว ${p.questions.length} ข้อ`);
-      } catch (e) { window.alert(e.message); }
-    });
-    document.body.append(pick); // Safari บน iOS ต้องมีช่องเลือกไฟล์อยู่ในหน้า
-    pick.click();
+        const n = await keepPack(await job());
+        say.textContent = `นำเข้าแล้ว ${n} ข้อ เปิดเว็บครั้งต่อไปในเบราว์เซอร์นี้ใช้ได้เลย`;
+        box.querySelectorAll('label, #sheet-code, [data-go], [data-file]').forEach(el => el.remove());
+        $('[data-shut]').textContent = 'เริ่มฝึก';
+        $('[data-shut]').classList.add('main');
+      } catch (e) { say.textContent = e.message; }
+      box.querySelectorAll('.acts .btn').forEach(b => { b.disabled = false; });
+    };
+    const go = v => { const c = codeIn(v); if (c) work(() => unlockPack(c)); else say.textContent = 'ลิงก์หรือรหัสไม่ครบ คัดลอกมาทั้งบรรทัดแล้วลองใหม่'; };
+    $('form').addEventListener('submit', e => { e.preventDefault(); if ($('[data-go]')) go(input.value); else box.close(); });
+    $('[data-file]').addEventListener('click', () => file.click());
+    file.addEventListener('change', () => { if (file.files[0]) work(async () => { try { return JSON.parse(await file.files[0].text()); } catch { return null; } }); });
+    $('[data-shut]').addEventListener('click', () => box.close());
+    box.addEventListener('close', () => box.remove());
+    box.addEventListener('keydown', e => e.stopPropagation()); // ไม่ให้คีย์ลัดของหน้าข้อสอบทำงานขณะพิมพ์
+    box.showModal();
+    if (code) { input.value = code; go(code); }
+  }
+  function linkPack() {
+    const code = codeIn(location.hash);
+    if (!code) return false;
+    history.replaceState(null, '', location.pathname + location.search); // เอารหัสออกจากแถบที่อยู่
+    importPack(code);
+    return true;
   }
   async function dropPack() {
-    if (!window.confirm(`เอาชุด ${pack.name} ${MINE.length} ข้อ ออกจากเครื่องนี้ไหม นำเข้าใหม่ได้จากไฟล์เดิม`)) return;
+    if (!window.confirm(`เอาชุด ${pack.name} ${MINE.length} ข้อ ออกจากเครื่องนี้ไหม นำเข้าใหม่ได้จากลิงก์หรือไฟล์เดิม`)) return;
     try { await store('readwrite', s => s.delete('mine')); } catch { window.alert('เอาออกไม่สำเร็จ ลองใหม่อีกครั้ง'); return; }
     usePack(null);
     showHome();
@@ -257,7 +302,7 @@
             ${missed.length ? `<button data-set="wrong"><b>ข้อที่ตอบผิด</b><span>${missed.length} ข้อ ทวนได้เรื่อยๆ จนกว่าจะถูก</span></button>` : ''}
             <button data-set="often"><b>ข้อที่ออกบ่อย</b><span>${often.length} ข้อ ที่ซ้ำตั้งแต่ 3 ครั้งขึ้นไปในคลิป</span></button>
             ${fresh.length && done + missed.length ? `<button data-set="fresh"><b>ข้อที่ยังไม่เคยทำ</b><span>${fresh.length} ข้อ</span></button>` : ''}
-            ${pack ? `<button data-set="mine"><b>ชุด ${esc(pack.name)}</b><span>${MINE.length} ข้อ ถูกแล้ว ${rightIn(MINE)}</span></button>` : '<button data-import><b>นำเข้าชุดข้อสอบของฉัน</b><span>เลือกไฟล์ .json เก็บไว้ในเครื่องนี้เท่านั้น</span></button>'}
+            ${pack ? `<button data-set="mine"><b>ชุด ${esc(pack.name)}</b><span>${MINE.length} ข้อ ถูกแล้ว ${rightIn(MINE)}</span></button>` : '<button data-import><b>นำเข้าชุดข้อสอบของฉัน</b><span>ใช้ลิงก์ รหัส หรือไฟล์ เก็บไว้ในเครื่องนี้เท่านั้น</span></button>'}
           </div>
         </div>
         <section>
@@ -278,7 +323,7 @@
           </div>
         </section>
         <footer class="about">
-          ${pack ? `<div class="mine"><p>ชุด ${esc(pack.name)} ${MINE.length} ข้อ อยู่ในเครื่องนี้เท่านั้น และรวมอยู่ในข้อสอบจำลองกับทุกหมวดแล้ว</p><button class="btn" data-import>เปลี่ยนไฟล์</button><button class="btn" data-drop>เอาออกจากเครื่องนี้</button></div>` : ''}
+          ${pack ? `<div class="mine"><p>ชุด ${esc(pack.name)} ${MINE.length} ข้อ อยู่ในเครื่องนี้เท่านั้น และรวมอยู่ในข้อสอบจำลองกับทุกหมวดแล้ว</p><button class="btn" data-import>นำเข้าใหม่</button><button class="btn" data-drop>เอาออกจากเครื่องนี้</button></div>` : ''}
           <p>โจทย์ ตัวเลือก และเฉลยรวบรวมจากคลิปติวของช่อง <a href="https://youtu.be/HSgTCWDRD5M" target="_blank" rel="noopener">ครูเทพ Driver</a> ${Object.keys(CLIPS).length} คลิป กดลิงก์ที่มาใต้เฉลยเพื่อดูครูอธิบายข้อนั้นได้ ภาพป้ายวาดขึ้นใหม่ อาจต่างจากภาพในข้อสอบเล็กน้อย</p>
           <p>หมวด ${CATS.rule} เขียนโจทย์ขึ้นใหม่จากตัวบทกฎหมาย จึงไม่รวมอยู่ในข้อสอบจำลอง</p>
           <p>เว็บนี้ทำไว้ฝึกส่วนตัว ไม่ใช่ของกรมการขนส่งทางบก</p>
@@ -290,7 +335,7 @@
     on('[data-exam]', startExam);
     on('[data-resume]', () => { streak = 0; run = held; showQuestion(); });
     on('[data-stats]', showStats);
-    on('[data-import]', importPack);
+    on('[data-import]', () => importPack());
     on('[data-drop]', dropPack);
     on('[data-set]', el => { const [title, list] = sets[el.dataset.set]; start('practice', title, shuffle(list)); });
     on('[data-cat]', el => startCat(el.dataset.cat));
@@ -586,8 +631,10 @@
 
   showHome();
   // ชุดส่วนตัวโหลดตามมาทีหลัง หน้าแรกจึงขึ้นทันที
+  const linked = linkPack();
+  addEventListener('hashchange', linkPack);
   store('readonly', s => s.get('mine')).then(p => {
-    if (!p) return;
+    if (!p || linked) return;
     usePack(p);
     if (run === null) showHome();
   }).catch(() => {});

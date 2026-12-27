@@ -200,6 +200,14 @@ body:not([data-view="home"]) #scene .posts { display: none; }
 .about a { color: inherit; font-weight: 600; }
 .mine { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: .5rem; }
 .mine p { flex: 1 1 100%; }
+.sheet { width: min(30rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 1.4rem; border: 0; border-radius: 18px; background: var(--card); color: var(--ink); overflow: auto; }
+.sheet::backdrop { background: rgb(11 22 55 / .6); }
+.sheet form { display: grid; gap: .7rem; }
+.sheet input:not([hidden]) { width: 100%; min-height: 48px; padding: .6rem .8rem; border: 2px solid var(--rule); border-radius: 12px; background: var(--panel); color: var(--ink); font: inherit; font-size: 1rem; }
+.sheet .say:empty { display: none; }
+.sheet .acts { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .4rem; }
+.sheet .btn:not(.main) { background: var(--panel); color: var(--ink); }
+.sheet .btn:disabled { opacity: .55; }
 
 /* ───── ข้อสอบ ───── */
 .bar { display: flex; align-items: flex-start; gap: .5rem; height: calc(var(--h) + 16px); padding-top: .8rem; }
