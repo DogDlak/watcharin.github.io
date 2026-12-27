@@ -3,6 +3,7 @@
   const ALL = window.QUESTIONS, CATS = window.CATEGORIES, SIGNS = window.SIGNS, CLIPS = window.CLIPS;
   const ICONS = window.CAT_ICONS, SCENE = window.SCENE, PROPS = window.PROPS;
   const EXAM_SIZE = 50;
+  const EXAM_POOL = ALL.filter(q => q.cat !== 'rule'); // ข้อสอบจำลองใช้เฉพาะข้อที่มาจากคลิป
 
   // ── จำข้อที่ตอบถูกและตอบผิดล่าสุดไว้ในเครื่อง ──
   const KEY = 'driving-quiz-wrong', KEY_RIGHT = 'driving-quiz-right';
@@ -35,28 +36,51 @@
   };
   const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const pic = q => (q.img ? `<div class="pic">${SIGNS[q.img]}</div>` : '');
-  const source = q => q.src.split(', ').map(s => {
-    const [code, ...rest] = s.split(' ');
-    const where = rest.join(' ');
-    const t = where.match(/^(\d+):(\d+)$/);
-    const url = `https://youtu.be/${CLIPS[code]}` + (t ? `?t=${Math.max(0, t[1] * 60 + +t[2] - 12)}` : '');
-    return `<a href="${url}" target="_blank" rel="noopener">${code} ${t ? 'นาที' : 'ข้อ'} ${where}</a>`;
-  }).join(', ');
+  // ── ที่มา: ลิงก์เปิดคลิปตรงวินาทีที่ข้อนั้นเริ่ม ──
+  const clock = s => `${Math.floor(s / 60)}.${String(s % 60).padStart(2, '0')}`;
+  const refs = q => (q.src ? q.src.split(', ') : []).map(s => {
+    const [code, at] = s.split(' '), clip = CLIPS[code];
+    const [m, sec] = at.split(':');
+    const t = clip.starts ? clip.starts[at - 1] : m * 60 + +sec;
+    return `<a href="https://www.youtube.com/watch?v=${clip.id}&amp;t=${t}s" target="_blank" rel="noopener">${PLAY}<span>${clip.name}${clip.starts ? ` ข้อ ${at}` : ''} <b>นาทีที่ ${clock(t)}</b></span></a>`;
+  });
+  function source(q) {
+    if (q.ref) return `<div class="from"><p>อ้างอิง ${q.url ? `<a href="${q.url}" target="_blank" rel="noopener">${esc(q.ref)}</a>` : esc(q.ref)}</p><p>ข้อนี้เขียนขึ้นใหม่จากตัวบทกฎหมาย ไม่ได้มาจากคลิป</p></div>`;
+    const list = refs(q), more = list.slice(2);
+    return `<div class="from"><p>ที่มา${list.length > 2 ? ` ข้อนี้ออกใน ${list.length} จุดของคลิป` : ''}</p>${list.slice(0, 2).join('')}${more.length ? `<details><summary>ดูอีก ${more.length} ลิงก์</summary>${more.join('')}</details>` : ''}</div>`;
+  }
 
   const mk = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const PLAY = '<svg class="play" viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="5" fill="#d9261c"/><path d="M8 6l6 4-6 4z" fill="#fff"/></svg>';
   const TICK = mk('M3.5 8.5l3 3 6-7').replace('<path', '<path pathLength="1"'), CROSS = mk('M4 4l8 8M12 4l-8 8');
 
   let streak = 0; // ตอบถูกติดกันในโหมดฝึก
-  let run = null; // { mode, title, items: [{ q, order, pick }], at }
+  let run = null; // { mode, title, items: [{ q, order, pick, first }], at }
+
+  // ── ชุดที่ทำค้างไว้ และประวัติการทำ ──
+  const KEY_RUN = 'driving-quiz-run', KEY_LOG = 'driving-quiz-log';
+  const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const put = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  const byKey = new Map(ALL.map(q => [keyOf(q), q]));
+  let log = Array.isArray(get(KEY_LOG)) ? get(KEY_LOG) : []; // { t, mode, title, score, n, cats: { หมวด: [ถูก, ทั้งหมด] } }
+  const saveRun = () => put(KEY_RUN, { mode: run.mode, title: run.title, at: run.at, items: run.items.map(it => [keyOf(it.q), it.order, it.pick, it.first]) });
+  function savedRun() {
+    const r = get(KEY_RUN);
+    if (!r || !Array.isArray(r.items) || !r.items.some(x => x[2] !== null || x[3] !== null)) return null;
+    const items = r.items.map(([k, order, pick, first]) => ({ q: byKey.get(k), order, pick, first }));
+    return items.every(it => it.q) ? { mode: r.mode, title: r.title, at: Math.min(r.at, items.length - 1), items } : null;
+  }
 
   const start = (mode, title, questions) => {
     streak = 0;
     run = {
       mode, title, at: 0,
-      items: questions.map(q => ({ q, order: shuffle([0, 1, 2, 3]), pick: null })),
+      items: questions.map(q => ({ q, order: shuffle([0, 1, 2, 3]), pick: null, first: null })),
     };
     showQuestion();
   };
+  const startExam = () => start('exam', 'ข้อสอบจำลอง', shuffle(EXAM_POOL).slice(0, EXAM_SIZE));
+  const startCat = k => start('practice', CATS[k], shuffle(ALL.filter(q => q.cat === k)));
 
   const show = html => {
     stopMap();
@@ -147,24 +171,31 @@
   // ── หน้าแรก ──
   function showHome() {
     run = null;
-    const missed = wrongList();
+    const missed = wrongList(), held = savedRun();
+    const fresh = ALL.filter(q => !right.has(keyOf(q)) && !wrong.has(keyOf(q)));
+    const often = ALL.filter(q => q.src && q.src.split(', ').length >= 3);
     const done = rightIn(ALL);
     const names = Object.entries(CATS), way = roadMap(names.length);
     SCENE.set('home', done / ALL.length);
     show(`
       <div class="home">
         <header class="hero">
-          ${themeBtn()}
+          <div class="top">${themeBtn()}<button class="pill" data-stats>ผลของฉัน</button></div>
           <div class="board">
             <h1>ฝึกทำข้อสอบใบขับขี่</h1>
-            <p>${ALL.length} ข้อ พร้อมเฉลยจากคลิปติว</p>
+            <p>${ALL.length} ข้อ พร้อมเฉลยและคลิปอธิบาย</p>
           </div>
         </header>
         <div class="go">
           <p>${done ? `ตอบถูกแล้ว ${done} จาก ${ALL.length} ข้อ` : 'ยิ่งตอบถูก รถยิ่งวิ่งไปไกล'}</p>
           <div class="starts">
-            <button class="btn main big" data-exam>ทำข้อสอบ ${EXAM_SIZE} ข้อ</button>
-            ${missed.length ? `<button class="btn big" data-wrong>ทบทวนข้อที่ตอบผิด ${missed.length} ข้อ</button>` : ''}
+            ${held ? `<button class="btn main big" data-resume>ทำต่อ ${esc(held.title)} ข้อ ${held.at + 1} / ${held.items.length}</button>` : ''}
+            <button class="btn ${held ? '' : 'main'} big" data-exam>ทำข้อสอบ ${EXAM_SIZE} ข้อ</button>
+          </div>
+          <div class="ways">
+            ${missed.length ? `<button data-set="wrong"><b>ข้อที่ตอบผิด</b><span>${missed.length} ข้อ ทวนได้เรื่อยๆ จนกว่าจะถูก</span></button>` : ''}
+            <button data-set="often"><b>ข้อที่ออกบ่อย</b><span>${often.length} ข้อ ที่ซ้ำตั้งแต่ 3 ครั้งขึ้นไปในคลิป</span></button>
+            ${fresh.length && done + missed.length ? `<button data-set="fresh"><b>ข้อที่ยังไม่เคยทำ</b><span>${fresh.length} ข้อ</span></button>` : ''}
           </div>
         </div>
         <section>
@@ -185,28 +216,33 @@
           </div>
         </section>
         <footer class="about">
-          <p>โจทย์ ตัวเลือก และเฉลยรวบรวมจากคลิปติวของช่อง <a href="https://youtu.be/HSgTCWDRD5M" target="_blank" rel="noopener">ครูเทพ Driver</a> 8 คลิป ภาพป้ายวาดขึ้นใหม่ อาจต่างจากภาพในข้อสอบเล็กน้อย</p>
+          <p>โจทย์ ตัวเลือก และเฉลยรวบรวมจากคลิปติวของช่อง <a href="https://youtu.be/HSgTCWDRD5M" target="_blank" rel="noopener">ครูเทพ Driver</a> ${Object.keys(CLIPS).length} คลิป กดลิงก์ที่มาใต้เฉลยเพื่อดูครูอธิบายข้อนั้นได้ ภาพป้ายวาดขึ้นใหม่ อาจต่างจากภาพในข้อสอบเล็กน้อย</p>
+          <p>หมวด ${CATS.rule} เขียนโจทย์ขึ้นใหม่จากตัวบทกฎหมาย จึงไม่รวมอยู่ในข้อสอบจำลอง</p>
           <p>เว็บนี้ทำไว้ฝึกส่วนตัว ไม่ใช่ของกรมการขนส่งทางบก</p>
         </footer>
       </div>`);
     bindTheme();
     driveMap(way);
-    on('[data-exam]', () => start('exam', 'ข้อสอบจำลอง', shuffle(ALL).slice(0, EXAM_SIZE)));
-    on('[data-wrong]', () => start('practice', 'ข้อที่ตอบผิด', shuffle(missed)));
-    on('[data-cat]', el => start('practice', CATS[el.dataset.cat], shuffle(ALL.filter(q => q.cat === el.dataset.cat))));
+    const sets = { wrong: ['ข้อที่ตอบผิด', missed], often: ['ข้อที่ออกบ่อย', often], fresh: ['ข้อที่ยังไม่เคยทำ', fresh] };
+    on('[data-exam]', startExam);
+    on('[data-resume]', () => { streak = 0; run = held; showQuestion(); });
+    on('[data-stats]', showStats);
+    on('[data-set]', el => { const [title, list] = sets[el.dataset.set]; start('practice', title, shuffle(list)); });
+    on('[data-cat]', el => startCat(el.dataset.cat));
   }
 
   // ── หน้าการ์ดข้อสอบ ──
   function showQuestion(fresh = false, dir = 1) {
     const { mode, items, at, title } = run;
-    const { q, order, pick } = items[at];
+    const { q, order, pick, first } = items[at];
+    saveRun();
     const reveal = mode === 'practice' && pick !== null;
     const last = at === items.length - 1;
 
     const lane = items.map((it, i) => {
       if (i === at) return '<i class="now"></i>';
-      if (it.pick === null) return '<i></i>';
-      return `<i class="${mode === 'exam' ? 'done' : it.pick === 0 ? 'ok' : 'no'}"></i>`;
+      if ((mode === 'exam' ? it.pick : it.first) === null) return '<i></i>';
+      return `<i class="${mode === 'exam' ? 'done' : it.first === 0 ? 'ok' : 'no'}"></i>`;
     }).join('');
 
     const choices = order.map((c, i) => {
@@ -227,11 +263,12 @@
         <p class="q">${esc(q.q)}</p>
         ${pic(q)}
         <div class="choices">${choices}</div>
-        ${reveal ? `<div class="after" role="status">${q.note ? `<p>${esc(q.note)}</p>` : ''}${q.en ? '<p>ข้อนี้แปลจากข้อสอบภาษาอังกฤษ ถ้อยคำในข้อสอบไทยอาจต่างไป</p>' : ''}<p>ที่มา ${source(q)}</p></div>` : ''}
+        ${reveal ? `<div class="after" role="status">${q.note ? `<p>${esc(q.note)}</p>` : ''}${q.en ? '<p>ข้อนี้แปลจากข้อสอบภาษาอังกฤษ ถ้อยคำในข้อสอบไทยอาจต่างไป</p>' : ''}${source(q)}</div>` : ''}
         </div>
       </article>
       <div class="nav">
-        ${at > 0 ? '<button class="btn" data-prev>ข้อก่อนหน้า</button>' : ''}
+        ${at > 0 ? '<button class="btn" data-prev>ก่อนหน้า</button>' : ''}
+        ${reveal && pick !== 0 ? '<button class="btn" data-retry>ลองใหม่</button>' : ''}
         <button class="btn main" data-next>${last ? (mode === 'exam' ? 'ส่งคำตอบ' : 'ดูผล') : pick === null ? 'ข้าม' : 'ข้อต่อไป'}</button>
       </div>`);
 
@@ -239,6 +276,7 @@
     on('[data-pick]', el => choose(+el.dataset.pick));
     on('[data-next]', next);
     on('[data-prev]', prev);
+    on('[data-retry]', retry);
     on('[data-home]', leave);
   }
 
@@ -247,10 +285,10 @@
     if (run.mode === 'practice') {
       if (it.pick !== null) return;
       it.pick = c;
-      mark(it.q, c === 0);
-      streak = c === 0 ? streak + 1 : 0;
+      // นับคะแนนจากครั้งแรกเท่านั้น ลองใหม่จนถูกแล้วข้อนี้ยังอยู่ในรายการทบทวน
+      if (it.first === null) { it.first = c; mark(it.q, c === 0); streak = c === 0 ? streak + 1 : 0; }
     } else {
-      it.pick = c;
+      it.pick = it.first = c;
     }
     const y = window.scrollY;
     showQuestion(true);
@@ -276,10 +314,17 @@
       ], { duration: 900 + Math.random() * 500, easing: 'ease-out' }).onfinish = () => bit.remove();
     }
   }
+  function retry() {
+    const it = run.items[run.at], y = window.scrollY;
+    it.pick = null;
+    it.order = shuffle(it.order);
+    showQuestion(true);
+    window.scrollTo(0, y);
+  }
   function next() {
     if (run.at < run.items.length - 1) { run.at++; showQuestion(); return; }
     const blank = run.items.filter(it => it.pick === null).length;
-    if (run.mode === 'exam' && blank && !confirm(`ยังไม่ได้ตอบ ${blank} ข้อ ส่งคำตอบเลยไหม`)) {
+    if (run.mode === 'exam' && blank && !window.confirm(`ยังไม่ได้ตอบ ${blank} ข้อ ส่งคำตอบเลยไหม`)) {
       run.at = run.items.findIndex(it => it.pick === null);
       showQuestion();
       return;
@@ -287,11 +332,7 @@
     showResult();
   }
   function prev() { if (run.at > 0) { run.at--; showQuestion(false, -1); } }
-  function leave() {
-    const answered = run.items.some(it => it.pick !== null);
-    if (run.mode === 'exam' && answered && !confirm('ออกจากข้อสอบชุดนี้ไหม คำตอบชุดนี้จะหายไป')) return;
-    showHome();
-  }
+  function leave() { showHome(); } // ชุดที่ค้างเก็บไว้แล้ว กลับมาทำต่อได้จากหน้าแรก
 
   // ── หน้าปัดคะแนน ──
   const SWEEP = 240;
@@ -309,39 +350,51 @@
   // ── หน้าผลคะแนน ──
   function showResult() {
     const { items, mode, title } = run;
-    const score = items.filter(it => it.pick === 0).length;
-    const missed = items.filter(it => it.pick !== 0 && (mode === 'exam' || it.pick !== null));
-    const skipped = mode === 'practice' ? items.filter(it => it.pick === null).length : 0;
-    if (mode === 'exam') items.forEach(it => mark(it.q, it.pick === 0));
+    const score = items.filter(it => it.first === 0).length;
+    const missed = items.filter(it => it.first !== 0 && (mode === 'exam' || it.first !== null));
+    const skipped = mode === 'practice' ? items.filter(it => it.first === null).length : 0;
+    if (mode === 'exam') items.forEach(it => mark(it.q, it.first === 0));
 
     const byCat = Object.entries(CATS).map(([k, name]) => {
       const list = items.filter(it => it.q.cat === k);
-      return [k, name, list.filter(it => it.pick === 0).length, list.length];
+      return [k, name, list.filter(it => it.first === 0).length, list.filter(it => mode === 'exam' || it.first !== null).length];
     }).filter(c => c[3]);
 
+    // เก็บประวัติ (ฝึกแบบข้ามทุกข้อไม่นับ)
+    const total = items.length - skipped;
+    const before = log.filter(a => a.mode === 'exam').slice(-1)[0];
+    if (total) { log = [...log, { t: Date.now(), mode, title, score, n: total, cats: Object.fromEntries(byCat.map(c => [c[0], [c[2], c[3]]])) }].slice(-200); put(KEY_LOG, log); }
+    put(KEY_RUN, null);
+    const same = items.map(it => it.q);
+    const diff = mode === 'exam' && before ? score - before.score : null;
+    const trend = diff === null ? '' : diff > 0 ? ` ดีขึ้นจากครั้งก่อน ${diff} ข้อ` : diff < 0 ? ` น้อยกว่าครั้งก่อน ${-diff} ข้อ` : ' เท่ากับครั้งก่อน';
+
     run = { mode: 'result' };
-    SCENE.set('result', 1, items.map(it => `<i class="${it.pick === 0 ? 'ok' : it.pick === null ? '' : 'no'}"></i>`).join(''));
+    SCENE.set('result', 1, items.map(it => `<i class="${it.first === 0 ? 'ok' : it.first === null ? '' : 'no'}"></i>`).join(''));
     show(`
       <div class="result">
         <header class="dash">
           <h1>${esc(title)}</h1>
           ${gauge(score, items.length)}
           <p class="score">${score} / ${items.length}</p>
-          <p class="sum">${missed.length ? `${mode === 'exam' ? 'ตอบผิดหรือไม่ได้ตอบ' : 'ตอบผิด'} ${missed.length} ข้อ` : 'ไม่มีข้อที่ตอบผิด'}${skipped ? ` ข้ามไป ${skipped} ข้อ` : ''}</p>
+          <p class="sum">${missed.length ? `${mode === 'exam' ? 'ตอบผิดหรือไม่ได้ตอบ' : 'ตอบผิด'} ${missed.length} ข้อ` : 'ไม่มีข้อที่ตอบผิด'}${skipped ? ` ข้ามไป ${skipped} ข้อ` : ''}${trend}</p>
         </header>
         <div class="starts">
           ${missed.length ? '<button class="btn main" data-again>ทำข้อที่ผิดอีกครั้ง</button>' : ''}
-          <button class="btn ${missed.length ? '' : 'main'}" data-home>กลับหน้าแรก</button>
+          <button class="btn ${missed.length ? '' : 'main'}" data-same>ทำชุดเดิมอีกครั้ง</button>
+          ${mode === 'exam' ? '<button class="btn" data-exam>สุ่มข้อสอบชุดใหม่</button>' : ''}
+          <button class="btn" data-stats>ผลของฉัน</button>
+          <button class="btn" data-home>กลับหน้าแรก</button>
         </div>
         ${byCat.length > 1 ? `<section><h2>คะแนนแยกตามหมวด</h2><ul class="tally">${byCat.map(([k, name, ok, n]) => `
           <li>${ICONS[k]}<div><div class="row"><span>${name}</span><span>${ok} / ${n}</span></div>${meter(ok, n)}</div></li>`).join('')}</ul></section>` : ''}
-        ${missed.length ? `<section><h2>ข้อที่ควรทบทวน</h2><ol class="review">${missed.map(({ q, pick }) => `
+        ${missed.length ? `<section><h2>ข้อที่ควรทบทวน</h2><ol class="review">${missed.map(({ q, first: pick }) => `
           <li>
             <p class="rq">${esc(q.q)}</p>
             ${pic(q)}
             <p class="you">${pick === null ? 'ไม่ได้ตอบ' : `คุณเลือก: ${esc(q.choices[pick])}`}</p>
             <p class="ans">คำตอบที่ถูก: ${esc(q.choices[0])}</p>
-            <div class="after">${q.note ? `<p>${esc(q.note)}</p>` : ''}<p>ที่มา ${source(q)}</p></div>
+            <div class="after">${q.note ? `<p>${esc(q.note)}</p>` : ''}${source(q)}</div>
           </li>`).join('')}</ol></section>` : ''}
       </div>`);
     // คะแนนนับขึ้นพร้อมเข็ม
@@ -357,7 +410,102 @@
     }
     if (!calm.matches) app.querySelector('.needle').animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${(score / items.length) * SWEEP}deg)` }], { duration: 1300, easing: 'cubic-bezier(.3,1.3,.5,1)' });
     on('[data-again]', () => start('practice', 'ข้อที่ตอบผิด', shuffle(missed.map(it => it.q))));
+    on('[data-same]', () => start(mode, title, shuffle(same)));
+    on('[data-exam]', startExam);
+    on('[data-stats]', showStats);
     on('[data-home]', showHome);
+  }
+
+  // ── หน้าผลของฉัน ──
+  const when = t => new Date(t).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+
+  // กราฟคะแนนสอบจำลอง: เส้นเดียว แกน 0-100% แตะหรือชี้ที่จุดเพื่อดูรายละเอียด
+  function chart(list) {
+    const small = innerWidth < 560; // ตัวอักษรในกราฟใหญ่ขึ้นบนมือถือ
+    const W = 600, H = small ? 360 : 250, L = small ? 68 : 44, R = 20, T = small ? 44 : 28, B = small ? 44 : 34;
+    const x = i => (list.length === 1 ? (L + W - R) / 2 : L + 14 + (i * (W - L - R - 28)) / (list.length - 1));
+    const y = v => T + (1 - v / 100) * (H - T - B);
+    const vals = list.map(a => pct(a.score, a.n)), last = list.length - 1, best = vals.indexOf(Math.max(...vals));
+    const step = Math.ceil(list.length / (small ? 6 : 10)), first = log.filter(a => a.mode === 'exam').length - list.length + 1;
+    const lab = i => `<text class="val" x="${x(i)}" y="${y(vals[i]) - (small ? 17 : 13)}" text-anchor="middle">${vals[i]}%</text>`;
+    return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="คะแนนสอบจำลอง ${list.length} ครั้งล่าสุด ครั้งล่าสุดได้ ${vals[last]} เปอร์เซ็นต์ สูงสุด ${vals[best]} เปอร์เซ็นต์">
+      ${[0, 25, 50, 75, 100].map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + (small ? 8 : 5)}" text-anchor="end">${v}%</text>`).join('')}
+      ${list.map((_, i) => ((last - i) % step ? '' : `<text x="${x(i)}" y="${H - 9}" text-anchor="middle">${first + i}</text>`)).join('')}
+      ${list.length > 1 ? `<path class="trend" pathLength="1" d="M${vals.map((v, i) => `${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('L')}"/>` : ''}
+      ${vals.map((v, i) => `<circle class="dot" cx="${x(i)}" cy="${y(v)}" r="6"/>`).join('')}
+      ${lab(last)}${best !== last && Math.abs(x(best) - x(last)) > 46 ? lab(best) : ''}
+      ${list.map((a, i) => { const w = list.length === 1 ? W - L - R : (W - L - R - 28) / (list.length - 1); return `<rect class="hit" tabindex="0" data-i="${i}" x="${x(i) - w / 2}" y="${T}" width="${w}" height="${H - T - B}" aria-label="ครั้งที่ ${first + i} ${when(a.t)} ได้ ${a.score} จาก ${a.n}"/>`; }).join('')}
+    </svg><div class="tip" hidden></div></div>`;
+  }
+  function wireChart(list) {
+    const box = app.querySelector('.chart');
+    if (!box) return;
+    const tip = box.querySelector('.tip'), dots = box.querySelectorAll('.dot'), first = log.filter(a => a.mode === 'exam').length - list.length + 1;
+    const open = i => {
+      const a = list[i], d = dots[i], k = box.clientWidth / 600;
+      tip.innerHTML = `<b>${a.score} / ${a.n}</b> ครั้งที่ ${first + i}<br>${when(a.t)}`;
+      tip.hidden = false;
+      const half = tip.offsetWidth / 2;
+      tip.style.left = `${Math.min(box.clientWidth - half, Math.max(half, d.getAttribute('cx') * k))}px`;
+      tip.style.top = `${d.getAttribute('cy') * k}px`;
+      tip.classList.toggle('below', d.getAttribute('cy') * k < 80);
+      dots.forEach((o, j) => o.classList.toggle('on', j === i));
+    };
+    const close = () => { tip.hidden = true; dots.forEach(o => o.classList.remove('on')); };
+    box.querySelectorAll('.hit').forEach(h => {
+      const i = +h.dataset.i;
+      ['pointerenter', 'focus', 'click'].forEach(ev => h.addEventListener(ev, () => open(i)));
+      h.addEventListener('blur', close);
+    });
+    box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') close(); });
+  }
+
+  function showStats() {
+    run = { mode: 'result' };
+    const exams = log.filter(a => a.mode === 'exam'), recent = exams.slice(-20);
+    const done = rightIn(ALL), missed = wrongList();
+    const cats = Object.entries(CATS).map(([k, name]) => {
+      const list = ALL.filter(q => q.cat === k), ok = rightIn(list), no = list.filter(q => wrong.has(keyOf(q))).length;
+      return { k, name, n: list.length, ok, no };
+    });
+    // หมวดที่ควรทวนก่อน: สัดส่วนตอบผิดสูงสุดในข้อที่เคยทำ (ต้องเคยทำอย่างน้อย 3 ข้อ)
+    const weak = cats.filter(c => c.no && c.ok + c.no >= 3).sort((a, b) => b.no / (b.ok + b.no) - a.no / (a.ok + a.no))[0];
+    SCENE.set('result', done / ALL.length);
+    show(`
+      <div class="result stats">
+        <div class="starts left"><button class="btn" data-home>กลับหน้าแรก</button></div>
+        <header>
+          <h1>ผลของฉัน</h1>
+          <p>ตอบถูกแล้ว ${done} จาก ${ALL.length} ข้อ${missed.length ? ` ยังผิดอยู่ ${missed.length} ข้อ` : ''}${exams.length ? ` สอบจำลองไปแล้ว ${exams.length} ครั้ง` : ''}</p>
+        </header>
+        <section class="panel">
+          <h2>คะแนนสอบจำลอง</h2>
+          ${recent.length ? `${chart(recent)}<p class="hint">${recent.length > 1 ? 'เลขด้านล่างคือครั้งที่สอบ แตะที่กราฟเพื่อดูคะแนนแต่ละครั้ง' : 'สอบอีกครั้งเพื่อดูว่าคะแนนขึ้นหรือลง'}</p>` : `<p>ยังไม่มีคะแนน ทำข้อสอบจำลองให้จบสักชุด กราฟจะขึ้นตรงนี้</p><div class="starts left"><button class="btn main" data-exam>ทำข้อสอบ ${EXAM_SIZE} ข้อ</button></div>`}
+        </section>
+        ${weak ? `<section class="panel tipbox"><span class="icon">${ICONS[weak.k]}</span><div><h2>ทวนหมวดนี้ก่อน</h2><p>${weak.name} ตอบผิด ${weak.no} จาก ${weak.ok + weak.no} ข้อที่เคยทำ</p></div><button class="btn main" data-weak="${weak.k}">ทวนข้อที่ผิดในหมวดนี้</button></section>` : ''}
+        <section>
+          <h2>ความคืบหน้าแต่ละหมวด</h2>
+          <ul class="tally">${cats.map(c => `
+            <li>${ICONS[c.k]}<button data-cat="${c.k}"><span class="row"><span>${c.name}</span><span>${c.ok} / ${c.n}</span></span>${meter(c.ok, c.n)}<span class="sub">${c.no ? `ยังผิด ${c.no} ข้อ` : c.ok === c.n ? 'ถูกครบแล้ว' : c.ok ? 'ไม่มีข้อผิดค้าง' : 'ยังไม่เริ่ม'}</span></button></li>`).join('')}</ul>
+        </section>
+        ${log.length ? `<section>
+          <h2>ประวัติการทำ</h2>
+          <ol class="log">${log.slice(-15).reverse().map(a => `<li><span>${esc(a.title)}<small>${when(a.t)}</small></span><b>${a.score} / ${a.n}</b></li>`).join('')}</ol>
+          <p class="hint">ผลทั้งหมดเก็บในเบราว์เซอร์ของเครื่องนี้เท่านั้น</p>
+          <button class="btn" data-clear>ล้างประวัติและเริ่มใหม่</button>
+        </section>` : ''}
+      </div>`);
+    wireChart(recent);
+    on('[data-home]', showHome);
+    on('[data-exam]', startExam);
+    on('[data-cat]', el => startCat(el.dataset.cat));
+    on('[data-weak]', el => start('practice', `ทวน ${CATS[el.dataset.weak]}`, shuffle(missed.filter(q => q.cat === el.dataset.weak))));
+    on('[data-clear]', () => {
+      if (!window.confirm('ล้างคะแนน ประวัติ และความคืบหน้าทั้งหมดในเครื่องนี้ไหม ย้อนกลับไม่ได้')) return;
+      log = []; right.clear(); wrong.clear(); save(); put(KEY_LOG, null); put(KEY_RUN, null);
+      showStats();
+    });
   }
 
   // ── คีย์ลัด: 1-4 เลือก, ลูกศรซ้ายขวาเปลี่ยนข้อ ──
