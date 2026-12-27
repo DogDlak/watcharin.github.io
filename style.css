@@ -198,6 +198,8 @@ body:not([data-view="home"]) #scene .posts { display: none; }
 .finish svg { width: 96px; }
 .about { display: grid; gap: .5rem; margin-top: 3rem; padding: 1.1rem 1.35rem; border-radius: 14px; background: var(--grass-2); color: var(--on-grass); font-size: .95rem; }
 .about a { color: inherit; font-weight: 600; }
+.mine { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: .5rem; }
+.mine p { flex: 1 1 100%; }
 
 /* ───── ข้อสอบ ───── */
 .bar { display: flex; align-items: flex-start; gap: .5rem; height: calc(var(--h) + 16px); padding-top: .8rem; }
@@ -222,6 +224,7 @@ body:not([data-view="home"]) #scene .posts { display: none; }
 .card .q { font-size: 1.3rem; line-height: 1.55; font-weight: 600; text-wrap: pretty; }
 .pic { display: flex; justify-content: center; margin-top: 1.1rem; padding: 1rem; border-radius: 14px; background: var(--panel); }
 .pic svg { height: 11rem; width: auto; max-width: 100%; font-family: inherit; }
+.pic img { display: block; height: 11rem; width: auto; max-width: 100%; object-fit: contain; border-radius: 8px; background: #fff; }
 .choices { display: grid; gap: .7rem; margin-top: 1.2rem; }
 .choice { display: grid; grid-template-columns: 2.1rem 1fr; align-items: center; gap: .85rem; width: 100%; padding: .7rem .9rem; border: 2px solid var(--rule); border-radius: 12px; background: var(--card); text-align: left; }
 .choice .n { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 9px; background: var(--panel); color: var(--ink); }
@@ -269,7 +272,7 @@ body:not([data-view="home"]) #scene .posts { display: none; }
 .review li { padding: 1.1rem 1.35rem; border-radius: 14px; background: var(--card); }
 .review .rq { font-weight: 600; }
 .review .pic { justify-content: flex-start; width: fit-content; max-width: 100%; margin: .75rem 0; }
-.review .pic svg { height: 6rem; }
+.review .pic svg, .review .pic img { height: 6rem; }
 .review .you { color: var(--bad); }
 .review .ans { color: var(--good); font-weight: 500; }
 
@@ -323,7 +326,7 @@ body:not([data-view="home"]) #scene .posts { display: none; }
   .cat { padding: .5rem 1.1rem; }
   .card .q { font-size: 1.18rem; }
   .pic { padding: .8rem; }
-  .pic svg { height: 8.5rem; }
+  .pic svg, .pic img { height: 8.5rem; }
   .lane { gap: 2px; }
   .pill { padding: .3rem .8rem; font-size: .9rem; }
   .bar { gap: .4rem; }
@@ -369,7 +372,7 @@ body:not([data-view="home"]) #scene .posts { display: none; }
   .hero { padding-top: .6rem; }
   .in.haspic { display: grid; grid-template-columns: 15rem 1fr; gap: 0 1.25rem; align-items: start; }
   .in.haspic .q, .in.haspic .after { grid-column: 1 / -1; }
-  .in.haspic .pic svg { height: 8.5rem; }
+  .in.haspic .pic svg, .in.haspic .pic img { height: 8.5rem; }
   .in.haspic .pic { margin-top: 1rem; }
   .in.haspic .choices { margin-top: 1rem; }
 }
@@ -381,7 +384,7 @@ body:not([data-view="home"]) #scene .posts { display: none; }
   main { max-width: 46rem; }
   .card .q { font-size: 1.45rem; }
   .choice { padding-block: .9rem; font-size: 1.125rem; }
-  .pic svg { height: 13rem; }
+  .pic svg, .pic img { height: 13rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

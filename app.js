@@ -1,9 +1,11 @@
 (() => {
   const app = document.getElementById('app');
-  const ALL = window.QUESTIONS, CATS = window.CATEGORIES, SIGNS = window.SIGNS, CLIPS = window.CLIPS;
+  const BASE = window.QUESTIONS, CATS = window.CATEGORIES, SIGNS = window.SIGNS, CLIPS = window.CLIPS;
   const ICONS = window.CAT_ICONS, SCENE = window.SCENE, PROPS = window.PROPS;
   const EXAM_SIZE = 50;
-  const EXAM_POOL = ALL.filter(q => q.cat !== 'rule'); // ข้อสอบจำลองใช้เฉพาะข้อที่มาจากคลิป
+  // ข้อที่มากับเว็บ รวมกับชุดส่วนตัวที่ผู้ใช้นำเข้าไว้ในเครื่อง (ถ้ามี)
+  let ALL = BASE, MINE = [], pack = null;
+  const examPool = () => ALL.filter(q => q.cat !== 'rule'); // หมวดที่เขียนขึ้นใหม่ไม่รวมอยู่ในข้อสอบจำลอง
 
   // ── จำข้อที่ตอบถูกและตอบผิดล่าสุดไว้ในเครื่อง ──
   const KEY = 'driving-quiz-wrong', KEY_RIGHT = 'driving-quiz-right';
@@ -35,7 +37,7 @@
     return a;
   };
   const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const pic = q => (q.img ? `<div class="pic">${SIGNS[q.img]}</div>` : '');
+  const pic = q => (q.img ? `<div class="pic">${SIGNS[q.img]}</div>` : q.photo ? `<div class="pic"><img src="${q.photo}" alt="ภาพประกอบโจทย์"></div>` : '');
   // ── ที่มา: ลิงก์เปิดคลิปตรงวินาทีที่ข้อนั้นเริ่ม ──
   const clock = s => `${Math.floor(s / 60)}.${String(s % 60).padStart(2, '0')}`;
   const refs = q => (q.src ? q.src.split(', ') : []).map(s => {
@@ -45,6 +47,7 @@
     return `<a href="https://www.youtube.com/watch?v=${clip.id}&amp;t=${t}s" target="_blank" rel="noopener">${PLAY}<span>${clip.name}${clip.starts ? ` ข้อ ${at}` : ''} <b>นาทีที่ ${clock(t)}</b></span></a>`;
   });
   function source(q) {
+    if (q.from) return `<div class="from"><p>ที่มา ${esc(q.from)}</p><p>จากชุดส่วนตัวที่คุณนำเข้าไว้ในเครื่องนี้</p></div>`;
     if (q.ref) return `<div class="from"><p>อ้างอิง ${q.url ? `<a href="${q.url}" target="_blank" rel="noopener">${esc(q.ref)}</a>` : esc(q.ref)}</p><p>ข้อนี้เขียนขึ้นใหม่จากตัวบทกฎหมาย ไม่ได้มาจากคลิป</p></div>`;
     const list = refs(q), more = list.slice(2);
     return `<div class="from"><p>ที่มา${list.length > 2 ? ` ข้อนี้ออกใน ${list.length} จุดของคลิป` : ''}</p>${list.slice(0, 2).join('')}${more.length ? `<details><summary>ดูอีก ${more.length} ลิงก์</summary>${more.join('')}</details>` : ''}</div>`;
@@ -61,7 +64,7 @@
   const KEY_RUN = 'driving-quiz-run', KEY_LOG = 'driving-quiz-log';
   const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const put = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-  const byKey = new Map(ALL.map(q => [keyOf(q), q]));
+  let byKey = new Map(ALL.map(q => [keyOf(q), q]));
   let log = Array.isArray(get(KEY_LOG)) ? get(KEY_LOG) : []; // { t, mode, title, score, n, cats: { หมวด: [ถูก, ทั้งหมด] } }
   const saveRun = () => put(KEY_RUN, { mode: run.mode, title: run.title, at: run.at, items: run.items.map(it => [keyOf(it.q), it.order, it.pick, it.first]) });
   function savedRun() {
@@ -71,15 +74,73 @@
     return items.every(it => it.q) ? { mode: r.mode, title: r.title, at: Math.min(r.at, items.length - 1), items } : null;
   }
 
+  // ── ชุดข้อสอบส่วนตัว: อ่านจากไฟล์ในเครื่อง เก็บใน IndexedDB ของเบราว์เซอร์ ไม่ส่งออกไปที่ใด ──
+  const store = (mode, act) => new Promise((ok, no) => {
+    const open = indexedDB.open('driving-quiz', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('pack');
+    open.onerror = () => no(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('pack', mode), req = act(tx.objectStore('pack'));
+      tx.oncomplete = () => { db.close(); ok(req.result); };
+      tx.onerror = tx.onabort = () => { db.close(); no(tx.error); };
+    };
+  });
+  const PHOTO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+  const text = v => typeof v === 'string' && v.trim() !== '';
+  function readPack(data) {
+    if (!data || data.format !== 'driving-quiz-pack' || !Array.isArray(data.questions)) throw new Error('ไฟล์นี้ไม่ใช่ไฟล์ชุดข้อสอบของเว็บนี้ เลือกไฟล์ที่ลงท้ายด้วย .json ที่ได้รับมา');
+    const seen = new Set(BASE.map(keyOf)), pics = data.pics || {};
+    const questions = data.questions.filter(q => q && text(q.q) && Array.isArray(q.choices) && q.choices.length >= 2 && q.choices.length <= 4 && q.choices.every(text)).map(q => ({
+      cat: q.cat !== 'rule' && Object.hasOwn(CATS, q.cat) ? q.cat : 'law',
+      q: q.q, choices: q.choices, from: text(q.from) ? q.from : 'ไฟล์ของคุณ',
+      ...(q.pic && PHOTO.test(pics[q.pic]) ? { photo: pics[q.pic] } : {}),
+    })).filter(q => !seen.has(keyOf(q)) && seen.add(keyOf(q)));
+    if (!questions.length) throw new Error('ไม่พบข้อสอบในไฟล์นี้');
+    return { name: text(data.name) ? data.name : 'ชุดของฉัน', questions };
+  }
+  function usePack(p) {
+    pack = p; MINE = p ? p.questions : [];
+    ALL = p ? [...BASE, ...MINE] : BASE;
+    byKey = new Map(ALL.map(q => [keyOf(q), q]));
+  }
+  function importPack() {
+    const pick = document.createElement('input');
+    pick.type = 'file';
+    pick.accept = '.json,application/json';
+    pick.hidden = true;
+    pick.addEventListener('change', async () => {
+      const file = pick.files[0];
+      pick.remove();
+      if (!file) return;
+      try {
+        let data;
+        try { data = JSON.parse(await file.text()); } catch { data = null; }
+        const p = readPack(data);
+        try { await store('readwrite', s => s.put(p, 'mine')); } catch { throw new Error('เบราว์เซอร์นี้เก็บไฟล์ไม่ได้ ถ้าเปิดแบบส่วนตัวอยู่ ให้เปิดหน้าต่างปกติแล้วลองใหม่'); }
+        usePack(p);
+        showHome();
+        window.alert(`นำเข้าแล้ว ${p.questions.length} ข้อ`);
+      } catch (e) { window.alert(e.message); }
+    });
+    document.body.append(pick); // Safari บน iOS ต้องมีช่องเลือกไฟล์อยู่ในหน้า
+    pick.click();
+  }
+  async function dropPack() {
+    if (!window.confirm(`เอาชุด ${pack.name} ${MINE.length} ข้อ ออกจากเครื่องนี้ไหม นำเข้าใหม่ได้จากไฟล์เดิม`)) return;
+    try { await store('readwrite', s => s.delete('mine')); } catch { window.alert('เอาออกไม่สำเร็จ ลองใหม่อีกครั้ง'); return; }
+    usePack(null);
+    showHome();
+  }
+
   const start = (mode, title, questions) => {
     streak = 0;
     run = {
       mode, title, at: 0,
-      items: questions.map(q => ({ q, order: shuffle([0, 1, 2, 3]), pick: null, first: null })),
+      items: questions.map(q => ({ q, order: shuffle(q.choices.map((_, i) => i)), pick: null, first: null })),
     };
     showQuestion();
   };
-  const startExam = () => start('exam', 'ข้อสอบจำลอง', shuffle(EXAM_POOL).slice(0, EXAM_SIZE));
+  const startExam = () => start('exam', 'ข้อสอบจำลอง', shuffle(examPool()).slice(0, EXAM_SIZE));
   const startCat = k => start('practice', CATS[k], shuffle(ALL.filter(q => q.cat === k)));
 
   const show = html => {
@@ -196,6 +257,7 @@
             ${missed.length ? `<button data-set="wrong"><b>ข้อที่ตอบผิด</b><span>${missed.length} ข้อ ทวนได้เรื่อยๆ จนกว่าจะถูก</span></button>` : ''}
             <button data-set="often"><b>ข้อที่ออกบ่อย</b><span>${often.length} ข้อ ที่ซ้ำตั้งแต่ 3 ครั้งขึ้นไปในคลิป</span></button>
             ${fresh.length && done + missed.length ? `<button data-set="fresh"><b>ข้อที่ยังไม่เคยทำ</b><span>${fresh.length} ข้อ</span></button>` : ''}
+            ${pack ? `<button data-set="mine"><b>ชุด ${esc(pack.name)}</b><span>${MINE.length} ข้อ ถูกแล้ว ${rightIn(MINE)}</span></button>` : '<button data-import><b>นำเข้าชุดข้อสอบของฉัน</b><span>เลือกไฟล์ .json เก็บไว้ในเครื่องนี้เท่านั้น</span></button>'}
           </div>
         </div>
         <section>
@@ -216,6 +278,7 @@
           </div>
         </section>
         <footer class="about">
+          ${pack ? `<div class="mine"><p>ชุด ${esc(pack.name)} ${MINE.length} ข้อ อยู่ในเครื่องนี้เท่านั้น และรวมอยู่ในข้อสอบจำลองกับทุกหมวดแล้ว</p><button class="btn" data-import>เปลี่ยนไฟล์</button><button class="btn" data-drop>เอาออกจากเครื่องนี้</button></div>` : ''}
           <p>โจทย์ ตัวเลือก และเฉลยรวบรวมจากคลิปติวของช่อง <a href="https://youtu.be/HSgTCWDRD5M" target="_blank" rel="noopener">ครูเทพ Driver</a> ${Object.keys(CLIPS).length} คลิป กดลิงก์ที่มาใต้เฉลยเพื่อดูครูอธิบายข้อนั้นได้ ภาพป้ายวาดขึ้นใหม่ อาจต่างจากภาพในข้อสอบเล็กน้อย</p>
           <p>หมวด ${CATS.rule} เขียนโจทย์ขึ้นใหม่จากตัวบทกฎหมาย จึงไม่รวมอยู่ในข้อสอบจำลอง</p>
           <p>เว็บนี้ทำไว้ฝึกส่วนตัว ไม่ใช่ของกรมการขนส่งทางบก</p>
@@ -223,10 +286,12 @@
       </div>`);
     bindTheme();
     driveMap(way);
-    const sets = { wrong: ['ข้อที่ตอบผิด', missed], often: ['ข้อที่ออกบ่อย', often], fresh: ['ข้อที่ยังไม่เคยทำ', fresh] };
+    const sets = { wrong: ['ข้อที่ตอบผิด', missed], often: ['ข้อที่ออกบ่อย', often], fresh: ['ข้อที่ยังไม่เคยทำ', fresh], mine: [pack ? `ชุด ${pack.name}` : '', MINE] };
     on('[data-exam]', startExam);
     on('[data-resume]', () => { streak = 0; run = held; showQuestion(); });
     on('[data-stats]', showStats);
+    on('[data-import]', importPack);
+    on('[data-drop]', dropPack);
     on('[data-set]', el => { const [title, list] = sets[el.dataset.set]; start('practice', title, shuffle(list)); });
     on('[data-cat]', el => startCat(el.dataset.cat));
   }
@@ -259,7 +324,7 @@
       <div class="bar"><button class="pill" data-home>ออก</button><span class="pill now">${esc(title)}</span><span class="pill">${at + 1} / ${items.length}</span>${themeBtn()}</div>
       <article class="card ${fresh ? 'fresh' : dir > 0 ? 'ahead' : 'behind'}">
         <div class="cat">${ICONS[q.cat]}<span>${CATS[q.cat]}</span>${hot ? `<span class="streak">ถูกติดกัน ${streak} ข้อ</span>` : ''}</div>
-        <div class="in${q.img ? ' haspic' : ''}">
+        <div class="in${q.img || q.photo ? ' haspic' : ''}">
         <p class="q">${esc(q.q)}</p>
         ${pic(q)}
         <div class="choices">${choices}</div>
@@ -511,7 +576,7 @@
   // ── คีย์ลัด: 1-4 เลือก, ลูกศรซ้ายขวาเปลี่ยนข้อ ──
   document.addEventListener('keydown', e => {
     if (!run || run.mode === 'result' || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^[1-4]$/.test(e.key)) choose(run.items[run.at].order[e.key - 1]);
+    if (/^[1-4]$/.test(e.key)) { const c = run.items[run.at].order[e.key - 1]; if (c !== undefined) choose(c); }
     else if (e.key === 'ArrowRight') next();
     else if (e.key === 'ArrowLeft') prev();
   });
@@ -520,6 +585,12 @@
   document.addEventListener('touchstart', () => {}, { passive: true });
 
   showHome();
+  // ชุดส่วนตัวโหลดตามมาทีหลัง หน้าแรกจึงขึ้นทันที
+  store('readonly', s => s.get('mine')).then(p => {
+    if (!p) return;
+    usePack(p);
+    if (run === null) showHome();
+  }).catch(() => {});
   if (!calm.matches) {
     document.body.classList.add('intro');
     setTimeout(() => document.body.classList.remove('intro'), 1800);
