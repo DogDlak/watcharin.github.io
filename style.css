@@ -9,7 +9,9 @@
   --good-bg: #e4f3ea;
   --bad: #b3261e;
   --bad-bg: #fbe9e7;
-  --lane: #c3cad0;
+  --sign: #1257b8;
+  --road: #4d545b;
+  --post: #9aa4ad;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -23,7 +25,9 @@
     --good-bg: #1f3a2c;
     --bad: #f3a19a;
     --bad-bg: #452624;
-    --lane: #4b535a;
+    --sign: #1a56ab;
+  --road: #0f1214;
+  --post: #6b757e;
   }
 }
 
@@ -31,6 +35,7 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
+  overflow-x: clip;
   background: var(--page);
   color: var(--ink);
   font: 400 1.0625rem/1.65 Anuphan, "Noto Sans Thai", "Leelawadee UI", Thonburi, sans-serif;
@@ -47,6 +52,7 @@ h2 { font-size: 1.125rem; font-weight: 600; }
 a { color: var(--blue); text-underline-offset: .2em; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+main:focus-visible { outline: none; }
 
 .btn {
   padding: .7rem 1.25rem;
@@ -56,40 +62,78 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   font-weight: 500;
 }
 .btn:hover { border-color: var(--ink); }
-.btn.main { background: var(--ink); border-color: var(--ink); color: var(--card); }
-.btn.main:hover { opacity: .88; }
+.btn.main { background: var(--sign); border-color: var(--sign); color: #fff; }
+.btn.main:hover { filter: brightness(1.12); }
 .btn:disabled { opacity: .4; cursor: default; }
 .plain { border: 0; background: none; padding: .4rem 0; color: var(--soft); }
 .plain:hover { color: var(--ink); }
 
+/* ป้ายบอกทาง */
+.board {
+  position: relative;
+  padding: 2rem 1.75rem;
+  border-radius: 16px;
+  background: var(--sign);
+  color: #fff;
+}
+.board::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 3px solid #fff;
+  border-radius: 10px;
+  pointer-events: none;
+}
+.board p { margin-top: .35rem; }
+.board h1 { font-size: clamp(1.6rem, 7vw, 2.4rem); }
+
+/* ถนน */
+.road { --car: 26px; position: relative; height: 44px; margin: .5rem 0 1rem; border-radius: 6px; background: var(--road); }
+.track { position: absolute; inset: 0 8px; }
+.car { position: absolute; top: 3px; left: 0; width: var(--car); }
+.lane { position: absolute; inset: auto 8px 19px; display: flex; gap: 3px; }
+.lane i { flex: 1 1 0; min-width: 1px; height: 5px; border-radius: 1px; background: #8d969e; }
+.lane i.done { background: #fff; }
+.lane i.ok { background: #5fd38f; }
+.lane i.no { background: #ff8b82; }
+.lane i.now { background: #f6c21c; }
+.road.wide {
+  --car: 48px;
+  width: 100vw;
+  height: 76px;
+  margin: 0 0 0 calc(50% - 50vw);
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, #f6c21c 0 28px, transparent 28px 50px) 0 50% / 100% 4px no-repeat var(--road);
+}
+.road.wide .track { inset: 0 max(1rem, calc(50vw - 19rem)); }
+.road.wide .car { top: 6px; }
+.posts { display: flex; justify-content: space-between; padding: 0 22%; }
+.posts i { width: 9px; height: 30px; background: var(--post); }
+
 /* หน้าแรก */
-.home { display: grid; gap: 2rem; padding-top: 1.5rem; }
-.home .lead { color: var(--soft); margin-top: .5rem; }
+.home { display: grid; gap: 1.75rem; }
+.home .far { margin-top: .75rem; color: var(--soft); }
 .starts { display: flex; flex-wrap: wrap; gap: .75rem; }
 .cats { list-style: none; padding: 0; margin-top: .5rem; border-top: 1px solid var(--rule); }
-.cats button {
+.cats button, .cats.still li {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 1rem;
+  grid-template-columns: 2.75rem 1fr auto;
+  align-items: center;
+  gap: .9rem;
   width: 100%;
-  padding: .85rem .25rem;
+  padding: .6rem .25rem;
   border: 0;
   border-bottom: 1px solid var(--rule);
   background: none;
   text-align: left;
 }
+.cats .icon svg { display: block; width: 2.75rem; height: 2.75rem; }
 .cats button:hover .name { color: var(--blue); }
 .cats .count { color: var(--soft); font-variant-numeric: tabular-nums; }
 .about { color: var(--soft); font-size: .9375rem; display: grid; gap: .5rem; }
 
-/* เส้นประกลางถนน = ความคืบหน้า */
+/* การ์ดข้อสอบ: แถบบน */
 .bar { display: flex; align-items: center; justify-content: space-between; color: var(--soft); font-variant-numeric: tabular-nums; }
-.lane { display: flex; gap: 3px; margin: .5rem 0 1rem; }
-.lane i { flex: 1 1 0; min-width: 1px; height: 5px; background: var(--lane); }
-.lane i.done { background: var(--ink); }
-.lane i.ok { background: var(--good); }
-.lane i.no { background: var(--bad); }
-.lane i.now { background: var(--blue); }
 
 /* การ์ดข้อสอบ */
 .card { background: var(--card); border-radius: 14px; padding: 1.5rem; }
@@ -109,6 +153,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   text-align: left;
 }
 .choice .n { color: var(--soft); font-variant-numeric: tabular-nums; }
+.choice .n svg { width: 1.1rem; height: 1.1rem; vertical-align: -.2rem; }
+.choice.ok .n { color: var(--good); }
+.choice.no .n { color: var(--bad); }
 .choice:not(:disabled):hover { border-color: var(--ink); }
 .choice:disabled { cursor: default; color: inherit; }
 .choice.picked { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
@@ -137,4 +184,5 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   .card .q { font-size: 1.15rem; }
   .pic svg { height: 9rem; }
   .lane { gap: 2px; }
+  .board { padding: 1.6rem 1.4rem; }
 }
