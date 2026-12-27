@@ -11,6 +11,10 @@
   const KEY = 'driving-quiz-wrong', KEY_RIGHT = 'driving-quiz-right';
   // ใช้ตัวโจทย์ คำตอบ และภาพเป็นกุญแจ เพื่อให้ยังตรงกันแม้มีการเพิ่มข้อสอบภายหลัง
   const keyOf = q => [q.q, q.choices[0], q.img || ''].join('|');
+  // รหัสสั้นของแต่ละข้อ (FNV-1a 32 บิต) ใช้จับคู่คำอธิบายและย้ายความคืบหน้าข้ามเครื่อง
+  const idOf = q => { let h = 0x811c9dc5; for (const c of keyOf(q)) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193); } return h >>> 0; };
+  // เหตุผลของตัวเลือกที่ i: ลำดับตรงกับ choices ตัวแรกคือเหตุผลที่คำตอบถูก
+  const why = (q, i) => { const w = q.why || (window.WHY || {})[idOf(q).toString(36)]; return w && w[i] ? esc(w[i]) : ''; };
   const load = k => { try { return new Set(JSON.parse(localStorage.getItem(k)) || []); } catch { return new Set(); } };
   const wrong = load(KEY), right = load(KEY_RIGHT);
   const save = () => {
@@ -94,6 +98,7 @@
       cat: q.cat !== 'rule' && Object.hasOwn(CATS, q.cat) ? q.cat : 'law',
       q: q.q, choices: q.choices, from: text(q.from) ? q.from : 'ไฟล์ของคุณ',
       ...(q.pic && PHOTO.test(pics[q.pic]) ? { photo: pics[q.pic] } : {}),
+      ...(Array.isArray(q.why) && q.why.length === q.choices.length && q.why.every(text) ? { why: q.why } : {}),
     })).filter(q => !seen.has(keyOf(q)) && seen.add(keyOf(q)));
     if (!questions.length) throw new Error('ไม่พบข้อสอบในไฟล์นี้');
     return { name: text(data.name) ? data.name : 'ชุดของฉัน', questions };
@@ -103,8 +108,8 @@
     ALL = p ? [...BASE, ...MINE] : BASE;
     byKey = new Map(ALL.map(q => [keyOf(q), q]));
   }
-  async function keepPack(data) {
-    const p = readPack(data);
+  async function keepPack(data, from) {
+    const p = { ...readPack(data), ...from };
     try { await store('readwrite', s => s.put(p, 'mine')); } catch { throw new Error('เบราว์เซอร์นี้เก็บข้อสอบไม่ได้ ถ้าเปิดแบบส่วนตัวอยู่ ให้เปิดหน้าต่างปกติแล้วลองใหม่'); }
     usePack(p);
     showHome();
@@ -113,17 +118,18 @@
   // ไฟล์บนเว็บถูกเข้ารหัส AES-256-GCM ไว้ เปิดได้ด้วยรหัสในลิงก์เท่านั้น รหัสอยู่หลัง # จึงไม่ถูกส่งไปที่เซิร์ฟเวอร์
   const codeIn = v => (v.trim().match(/(?:^|[#&]pack=)([A-Za-z0-9_-]{43})$/) || [])[1];
   async function unlockPack(code) {
-    let file;
+    let file, tag;
     try {
       const res = await fetch('pack.bin', { cache: 'no-cache' });
       if (!res.ok) throw 0;
+      tag = res.headers.get('etag');
       file = await res.arrayBuffer();
     } catch { throw new Error('โหลดชุดข้อสอบไม่ได้ เช็กอินเทอร์เน็ตแล้วลองใหม่'); }
     try {
       const raw = Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/') + '='), c => c.charCodeAt(0));
       const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
       const open = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: file.slice(0, 12) }, key, file.slice(12));
-      return JSON.parse(new TextDecoder().decode(open));
+      return [JSON.parse(new TextDecoder().decode(open)), { code, tag }]; // จำรหัสไว้ในเครื่อง เพื่อรับชุดที่แก้ไขใหม่ได้เอง
     } catch { throw new Error('รหัสไม่ถูกต้อง คัดลอกลิงก์มาทั้งบรรทัดแล้วลองใหม่'); }
   }
   function importPack(code) {
@@ -145,7 +151,7 @@
       box.querySelectorAll('.acts .btn').forEach(b => { b.disabled = true; });
       say.textContent = 'กำลังนำเข้า';
       try {
-        const n = await keepPack(await job());
+        const n = await keepPack(...await job());
         say.textContent = `นำเข้าแล้ว ${n} ข้อ เปิดเว็บครั้งต่อไปในเบราว์เซอร์นี้ใช้ได้เลย`;
         box.querySelectorAll('label, #sheet-code, [data-go], [data-file]').forEach(el => el.remove());
         $('[data-shut]').textContent = 'เริ่มฝึก';
@@ -156,12 +162,23 @@
     const go = v => { const c = codeIn(v); if (c) work(() => unlockPack(c)); else say.textContent = 'ลิงก์หรือรหัสไม่ครบ คัดลอกมาทั้งบรรทัดแล้วลองใหม่'; };
     $('form').addEventListener('submit', e => { e.preventDefault(); if ($('[data-go]')) go(input.value); else box.close(); });
     $('[data-file]').addEventListener('click', () => file.click());
-    file.addEventListener('change', () => { if (file.files[0]) work(async () => { try { return JSON.parse(await file.files[0].text()); } catch { return null; } }); });
+    file.addEventListener('change', () => { if (file.files[0]) work(async () => { try { return [JSON.parse(await file.files[0].text())]; } catch { return [null]; } }); });
     $('[data-shut]').addEventListener('click', () => box.close());
     box.addEventListener('close', () => box.remove());
     box.addEventListener('keydown', e => e.stopPropagation()); // ไม่ให้คีย์ลัดของหน้าข้อสอบทำงานขณะพิมพ์
     box.showModal();
     if (code) { input.value = code; go(code); }
+  }
+  // มีชุดใหม่บนเว็บก็รับมาแทนของเดิม ถ้าไม่มีอินเทอร์เน็ตก็ใช้ของเดิมต่อ
+  async function freshPack() {
+    if (!pack || !pack.code) return;
+    try {
+      const res = await fetch('pack.bin', { method: 'HEAD', cache: 'no-cache' }), tag = res.headers.get('etag');
+      if (!res.ok || !tag || tag === pack.tag) return;
+      const [data, from] = await unlockPack(pack.code), p = { ...readPack(data), ...from };
+      await store('readwrite', s => s.put(p, 'mine'));
+      if (run === null) { usePack(p); showHome(); } // กำลังทำข้อสอบอยู่ก็รอเปิดเว็บครั้งหน้า
+    } catch {}
   }
   function linkPack() {
     const code = codeIn(location.hash);
@@ -326,6 +343,7 @@
           ${pack ? `<div class="mine"><p>ชุด ${esc(pack.name)} ${MINE.length} ข้อ อยู่ในเครื่องนี้เท่านั้น และรวมอยู่ในข้อสอบจำลองกับทุกหมวดแล้ว</p><button class="btn" data-import>นำเข้าใหม่</button><button class="btn" data-drop>เอาออกจากเครื่องนี้</button></div>` : ''}
           <p>โจทย์ ตัวเลือก และเฉลยรวบรวมจากคลิปติวของช่อง <a href="https://youtu.be/HSgTCWDRD5M" target="_blank" rel="noopener">ครูเทพ Driver</a> ${Object.keys(CLIPS).length} คลิป กดลิงก์ที่มาใต้เฉลยเพื่อดูครูอธิบายข้อนั้นได้ ภาพป้ายวาดขึ้นใหม่ อาจต่างจากภาพในข้อสอบเล็กน้อย</p>
           <p>หมวด ${CATS.rule} เขียนโจทย์ขึ้นใหม่จากตัวบทกฎหมาย จึงไม่รวมอยู่ในข้อสอบจำลอง</p>
+          <p>คำอธิบายว่าแต่ละตัวเลือกถูกหรือผิดเพราะอะไร เขียนเสริมขึ้นเพื่อช่วยให้เข้าใจ ไม่ได้ถอดมาจากคลิป</p>
           <p>เว็บนี้ทำไว้ฝึกส่วนตัว ไม่ใช่ของกรมการขนส่งทางบก</p>
         </footer>
       </div>`);
@@ -360,7 +378,7 @@
       if (reveal && c === 0) { cls = 'ok'; tag = '<b>คำตอบที่ถูก</b>'; }
       else if (reveal && c === pick) { cls = 'no'; tag = '<b>ที่คุณเลือก</b>'; }
       else if (!reveal && c === pick) cls = 'picked';
-      return `<button class="choice ${cls}" data-pick="${c}" ${reveal ? 'disabled' : `aria-pressed="${c === pick}"`}><span class="n">${reveal && c === 0 ? TICK : reveal && c === pick ? CROSS : i + 1}</span><span>${tag}${esc(q.choices[c])}</span></button>`;
+      return `<button class="choice ${cls}" data-pick="${c}" ${reveal ? 'disabled' : `aria-pressed="${c === pick}"`}><span class="n">${reveal && c === 0 ? TICK : reveal && c === pick ? CROSS : i + 1}</span><span>${tag}${esc(q.choices[c])}${reveal && why(q, c) ? `<small><i>${c === 0 ? 'ถูกเพราะ' : 'ผิดเพราะ'}</i> ${why(q, c)}</small>` : ''}</span></button>`;
     }).join('');
 
     const hot = reveal && pick === 0 && streak > 1;
@@ -503,7 +521,9 @@
             <p class="rq">${esc(q.q)}</p>
             ${pic(q)}
             <p class="you">${pick === null ? 'ไม่ได้ตอบ' : `คุณเลือก: ${esc(q.choices[pick])}`}</p>
+            ${pick !== null && why(q, pick) ? `<p class="because">ผิดเพราะ ${why(q, pick)}</p>` : ''}
             <p class="ans">คำตอบที่ถูก: ${esc(q.choices[0])}</p>
+            ${why(q, 0) ? `<p class="because">ถูกเพราะ ${why(q, 0)}</p>` : ''}
             <div class="after">${q.note ? `<p>${esc(q.note)}</p>` : ''}${source(q)}</div>
           </li>`).join('')}</ol></section>` : ''}
       </div>`);
@@ -524,6 +544,66 @@
     on('[data-exam]', startExam);
     on('[data-stats]', showStats);
     on('[data-home]', showHome);
+  }
+
+  // ── ย้ายความคืบหน้าไปเครื่องอื่น: รหัสข้อความ คัดลอกจากเครื่องหนึ่งไปวางอีกเครื่อง ──
+  const b64 = bytes => { let t = ''; bytes.forEach(b => { t += String.fromCharCode(b); }); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const unb64 = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const packIds = set => { const u = new Uint8Array(set.size * 4), v = new DataView(u.buffer); [...set].forEach((id, i) => v.setUint32(i * 4, id)); return b64(u); };
+  const readIds = t => { const u = unb64(t), v = new DataView(u.buffer); return Array.from({ length: u.length >> 2 }, (_, i) => v.getUint32(i * 4)); };
+  function progressCode() {
+    const ids = set => new Set([...set].map(k => byKey.get(k)).filter(Boolean).map(idOf));
+    const runs = log.slice(-30).map(a => [a.t, a.score, a.n, a.mode, a.title]);
+    return ['DQ1', packIds(ids(right)), packIds(ids(wrong)), b64(new TextEncoder().encode(JSON.stringify(runs)))].join('.');
+  }
+  function takeProgress(code) {
+    const [head, r, w, l] = code.replace(/\s+/g, '').split('.');
+    if (head !== 'DQ1' || l === undefined) throw new Error('รหัสไม่ครบ คัดลอกมาทั้งหมดแล้วลองใหม่');
+    let R, W, L;
+    try { R = readIds(r); W = readIds(w); L = JSON.parse(new TextDecoder().decode(unb64(l))); } catch { throw new Error('รหัสไม่ถูกต้อง คัดลอกมาทั้งหมดแล้วลองใหม่'); }
+    const byId = new Map(ALL.map(q => [idOf(q), q]));
+    let got = 0, lost = 0;
+    const take = (ids, add, del) => ids.forEach(id => { const q = byId.get(id); if (!q) { lost++; return; } add.add(keyOf(q)); del.delete(keyOf(q)); got++; });
+    take(R, right, wrong); take(W, wrong, right);
+    const seen = new Set(log.map(a => a.t));
+    const runs = (Array.isArray(L) ? L : []).filter(a => Array.isArray(a) && a.length === 5 && a.slice(0, 3).every(Number.isFinite) && a[2] > 0 && ['exam', 'practice'].includes(a[3]) && text(a[4]) && !seen.has(a[0]))
+      .map(([t, score, n, mode, title]) => ({ t, mode, title, score, n, cats: {} }));
+    log = [...log, ...runs].sort((a, b) => a.t - b.t).slice(-200);
+    save(); put(KEY_LOG, log);
+    return { got, lost };
+  }
+  function moveBox(give) {
+    const box = document.createElement('dialog');
+    box.className = 'sheet';
+    box.setAttribute('aria-labelledby', 'move-title');
+    box.innerHTML = `
+      <form method="dialog">
+        <h2 id="move-title">${give ? 'ส่งความคืบหน้าไปเครื่องอื่น' : 'รับความคืบหน้าจากเครื่องอื่น'}</h2>
+        <label for="move-code">${give ? 'คัดลอกรหัสนี้ แล้วไปกดรับในอีกเครื่อง' : 'วางรหัสที่คัดลอกมาจากอีกเครื่อง ข้อที่เคยทำทั้งสองเครื่องจะใช้ผลจากเครื่องที่ส่งมา'}</label>
+        <textarea id="move-code" rows="4" ${give ? 'readonly' : ''} autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <p class="say" role="status"></p>
+        <div class="acts"><button class="btn main" type="submit" data-go>${give ? 'คัดลอก' : 'รับ'}</button><button class="btn" type="button" data-shut>ปิด</button></div>
+      </form>`;
+    document.body.append(box);
+    const area = box.querySelector('textarea'), say = box.querySelector('.say');
+    if (give) area.value = progressCode();
+    box.querySelector('form').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (give) {
+        area.select();
+        try { await navigator.clipboard.writeText(area.value); say.textContent = 'คัดลอกแล้ว'; } catch { say.textContent = 'เลือกข้อความในช่องแล้วคัดลอกเอง'; }
+        return;
+      }
+      try {
+        const { got, lost } = takeProgress(area.value);
+        showStats();
+        say.textContent = `รับแล้ว ${got} ข้อ${lost ? ` อีก ${lost} ข้อไม่มีในเครื่องนี้ ถ้าเป็นข้อจากชุดส่วนตัว ให้นำเข้าชุดนั้นก่อนแล้วกดรับอีกครั้ง` : ''}`;
+      } catch (err) { say.textContent = err.message; }
+    });
+    box.querySelector('[data-shut]').addEventListener('click', () => box.close());
+    box.addEventListener('close', () => box.remove());
+    box.addEventListener('keydown', e => e.stopPropagation());
+    box.showModal();
   }
 
   // ── หน้าผลของฉัน ──
@@ -599,6 +679,11 @@
           <ul class="tally">${cats.map(c => `
             <li>${ICONS[c.k]}<button data-cat="${c.k}"><span class="row"><span>${c.name}</span><span>${c.ok} / ${c.n}</span></span>${meter(c.ok, c.n)}<span class="sub">${c.no ? `ยังผิด ${c.no} ข้อ` : c.ok === c.n ? 'ถูกครบแล้ว' : c.ok ? 'ไม่มีข้อผิดค้าง' : 'ยังไม่เริ่ม'}</span></button></li>`).join('')}</ul>
         </section>
+        <section class="panel">
+          <h2>ใช้หลายเครื่อง</h2>
+          <p>คะแนนและข้อที่ผิดเก็บแยกในแต่ละเครื่อง ย้ายไปทำต่อเครื่องอื่นได้ด้วยรหัส</p>
+          <div class="starts left"><button class="btn" data-give>ส่งไปเครื่องอื่น</button><button class="btn" data-take>รับจากเครื่องอื่น</button></div>
+        </section>
         ${log.length ? `<section>
           <h2>ประวัติการทำ</h2>
           <ol class="log">${log.slice(-15).reverse().map(a => `<li><span>${esc(a.title)}<small>${when(a.t)}</small></span><b>${a.score} / ${a.n}</b></li>`).join('')}</ol>
@@ -611,6 +696,8 @@
     on('[data-exam]', startExam);
     on('[data-cat]', el => startCat(el.dataset.cat));
     on('[data-weak]', el => start('practice', `ทวน ${CATS[el.dataset.weak]}`, shuffle(missed.filter(q => q.cat === el.dataset.weak))));
+    on('[data-give]', () => moveBox(true));
+    on('[data-take]', () => moveBox(false));
     on('[data-clear]', () => {
       if (!window.confirm('ล้างคะแนน ประวัติ และความคืบหน้าทั้งหมดในเครื่องนี้ไหม ย้อนกลับไม่ได้')) return;
       log = []; right.clear(); wrong.clear(); save(); put(KEY_LOG, null); put(KEY_RUN, null);
@@ -637,6 +724,7 @@
     if (!p || linked) return;
     usePack(p);
     if (run === null) showHome();
+    freshPack();
   }).catch(() => {});
   if (!calm.matches) {
     document.body.classList.add('intro');

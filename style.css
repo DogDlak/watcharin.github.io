@@ -204,6 +204,8 @@ body:not([data-view="home"]) #scene .posts { display: none; }
 .sheet::backdrop { background: rgb(11 22 55 / .6); }
 .sheet form { display: grid; gap: .7rem; }
 .sheet input:not([hidden]) { width: 100%; min-height: 48px; padding: .6rem .8rem; border: 2px solid var(--rule); border-radius: 12px; background: var(--panel); color: var(--ink); font: inherit; font-size: 1rem; }
+.sheet textarea { width: 100%; padding: .6rem .8rem; border: 2px solid var(--rule); border-radius: 12px; background: var(--panel); color: var(--ink); font: inherit; font-size: 1rem; line-height: 1.4; resize: vertical; word-break: break-all; }
+.panel .starts { margin-top: 1rem; }
 .sheet .say:empty { display: none; }
 .sheet .acts { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .4rem; }
 .sheet .btn:not(.main) { background: var(--panel); color: var(--ink); }
@@ -249,6 +251,10 @@ body:not([data-view="home"]) #scene .posts { display: none; }
 .choice.no .n { background: #c5332a; color: #fff; }
 .choice.ok b { color: var(--good); }
 .choice.no b { color: var(--bad); }
+.choice small { display: block; margin-top: .3rem; padding-top: .3rem; border-top: 1px solid var(--rule); color: var(--soft); font-size: .95rem; line-height: 1.55; }
+.choice.ok small, .choice.no small { color: var(--ink); border-top-color: currentColor; border-top-color: color-mix(in srgb, currentColor 25%, transparent); }
+.choice small i { font-style: normal; font-weight: 600; }
+.because { color: var(--soft); font-size: .95rem; }
 .fresh .choice.no { animation: shake .35s; }
 @keyframes shake { 25% { transform: translateX(-7px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-4px); } }
 .after { display: grid; gap: .35rem; margin-top: 1rem; color: var(--soft); font-size: .95rem; }
