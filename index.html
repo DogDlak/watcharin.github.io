@@ -5,18 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ฝึกทำข้อสอบใบขับขี่</title>
   <meta name="description" content="ฝึกทำข้อสอบใบขับขี่แบบเลือกตอบ 4 ข้อ รวบรวมจากคลิปติวของช่องครูเทพ Driver">
-  <meta name="color-scheme" content="light dark">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231257b8'/%3E%3Cpath d='M16 4v6M16 13v6M16 22v6' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231257b8'/%3E%3Cpath d='M16 4v6M16 13v6M16 22v6' stroke='%23f6c21c' stroke-width='4'/%3E%3C/svg%3E">
+  <script>
+    (() => {
+      let t; try { t = localStorage.getItem('driving-quiz-theme'); } catch {}
+      document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day');
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
-<body>
+<body data-view="home">
+  <div id="scene" aria-hidden="true"></div>
   <main id="app" tabindex="-1"></main>
   <noscript>หน้านี้ต้องเปิดใช้งาน JavaScript</noscript>
   <script src="questions.js?v=2"></script>
-  <script src="signs.js?v=2"></script>
-  <script src="app.js?v=2"></script>
+  <script src="signs.js?v=3"></script>
+  <script src="scene.js?v=3"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 (() => {
   const app = document.getElementById('app');
   const ALL = window.QUESTIONS, CATS = window.CATEGORIES, SIGNS = window.SIGNS, CLIPS = window.CLIPS;
-  const ICONS = window.CAT_ICONS, CAR = window.CAR;
+  const ICONS = window.CAT_ICONS, SCENE = window.SCENE, PROPS = window.PROPS;
   const EXAM_SIZE = 50;
 
   // ── จำข้อที่ตอบถูกและตอบผิดล่าสุดไว้ในเครื่อง ──
@@ -46,10 +46,11 @@
   const mk = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const TICK = mk('M3.5 8.5l3 3 6-7'), CROSS = mk('M4 4l8 8M12 4l-8 8');
 
+  let streak = 0; // ตอบถูกติดกันในโหมดฝึก
   let run = null; // { mode, title, items: [{ q, order, pick }], at }
 
   const start = (mode, title, questions) => {
-    lastSpot.run = 0;
+    streak = 0;
     run = {
       mode, title, at: 0,
       items: questions.map(q => ({ q, order: shuffle([0, 1, 2, 3]), pick: null })),
@@ -64,16 +65,33 @@
   };
   const on = (sel, fn) => app.querySelectorAll(sel).forEach(el => el.addEventListener('click', () => fn(el)));
 
-  // ── รถบนถนน: เลื่อนจากตำแหน่งเดิมไปตำแหน่งใหม่ (0-1) ──
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const lastSpot = {};
-  function drive(name, spot) {
-    const el = app.querySelector('.car');
-    const from = lastSpot[name] ?? 0;
-    lastSpot[name] = spot;
-    const at = v => `calc((100% - var(--car)) * ${v})`;
-    el.style.left = at(spot);
-    if (from !== spot && !calm.matches) el.animate([{ left: at(from) }, { left: at(spot) }], { duration: 450, easing: 'cubic-bezier(.3,.7,.3,1)' });
+
+  // ── สลับกลางวัน/กลางคืน ──
+  const html = document.documentElement;
+  const themeName = () => (html.dataset.theme === 'night' ? 'กลางวัน' : 'กลางคืน');
+  const themeBtn = () => `<button class="pill" data-theme-toggle aria-label="เปลี่ยนเป็น${themeName()}">${themeName()}</button>`;
+  const bindTheme = () => on('[data-theme-toggle]', el => {
+    html.dataset.theme = html.dataset.theme === 'night' ? 'day' : 'night';
+    try { localStorage.setItem('driving-quiz-theme', html.dataset.theme); } catch {}
+    el.textContent = themeName();
+    el.setAttribute('aria-label', `เปลี่ยนเป็น${themeName()}`);
+  });
+  const meter = (ok, n) => `<span class="meter"><i style="width:${(ok / n) * 100}%"></i></span>`;
+
+  // ── ถนนคดเคี้ยวในหน้าแรก ──
+  const ROW = 152;
+  function roadMap(n) {
+    const h = n * ROW + 40, x = i => (i % 2 ? 92 : 48);
+    let d = 'M70 0', px = 70, py = 0;
+    for (let i = 0; i < n; i++) {
+      const y = i * ROW + 90, m = (y - py) / 2;
+      d += `C${px} ${py + m} ${x(i)} ${y - m} ${x(i)} ${y}`;
+      px = x(i); py = y;
+    }
+    d += `C${px} ${py + 50} 70 ${h - 50} 70 ${h}`;
+    const s = (c, w, more = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" ${more}/>`;
+    return { h, svg: `<svg class="way" viewBox="0 0 140 ${h}" height="${h}" aria-hidden="true">${s('var(--edge)', 46)}${s('var(--road)', 38)}${s('var(--yellow)', 3.5, 'stroke-dasharray="15 12"')}</svg>` };
   }
 
   // ── หน้าแรก ──
@@ -81,44 +99,54 @@
     run = null;
     const missed = wrongList();
     const done = rightIn(ALL);
+    const names = Object.entries(CATS), way = roadMap(names.length);
+    SCENE.set('home', done / ALL.length);
     show(`
       <div class="home">
-        <header>
+        <header class="hero">
+          ${themeBtn()}
           <div class="board">
             <h1>ฝึกทำข้อสอบใบขับขี่</h1>
-            <p>${ALL.length} ข้อ พร้อมเฉลย ลำดับข้อและตัวเลือกสลับใหม่ทุกครั้ง</p>
+            <p>${ALL.length} ข้อ พร้อมเฉลยจากคลิปติว</p>
           </div>
-          <div class="posts" aria-hidden="true"><i></i><i></i></div>
-          <div class="road wide" aria-hidden="true"><div class="track">${CAR}</div></div>
-          <p class="far">${done ? `ตอบถูกแล้ว ${done} จาก ${ALL.length} ข้อ` : 'รถจะวิ่งไปข้างหน้าทุกครั้งที่ตอบถูกข้อใหม่'}</p>
         </header>
-        <div class="starts">
-          <button class="btn main" data-exam>ทำข้อสอบ ${EXAM_SIZE} ข้อ</button>
-          ${missed.length ? `<button class="btn" data-wrong>ทบทวนข้อที่ตอบผิด ${missed.length} ข้อ</button>` : ''}
+        <div class="go">
+          <p>${done ? `ตอบถูกแล้ว ${done} จาก ${ALL.length} ข้อ` : 'ยิ่งตอบถูก รถยิ่งวิ่งไปไกล'}</p>
+          <div class="starts">
+            <button class="btn main big" data-exam>ทำข้อสอบ ${EXAM_SIZE} ข้อ</button>
+            ${missed.length ? `<button class="btn big" data-wrong>ทบทวนข้อที่ตอบผิด ${missed.length} ข้อ</button>` : ''}
+          </div>
         </div>
         <section>
-          <h2>ฝึกทีละหมวด</h2>
-          <ul class="cats">
-            ${Object.entries(CATS).map(([k, name]) => {
-              const list = ALL.filter(q => q.cat === k), ok = rightIn(list);
+          <h2 class="maphead">เลือกฝึกทีละหมวดก่อนถึงสนามสอบ</h2>
+          <ul class="map" style="height:${way.h}px">
+            ${names.map(([k, name], i) => {
+              const list = ALL.filter(q => q.cat === k), ok = rightIn(list), side = i % 2 ? 'right' : 'left', other = i % 2 ? 'left' : 'right';
               return `
-              <li><button data-cat="${k}"><span class="icon">${ICONS[k]}</span><span class="name">${name}</span><span class="count">${ok ? `ถูก ${ok} / ${list.length}` : `${list.length} ข้อ`}</span></button></li>`;
+              <li class="stop ${side}" style="top:${i * ROW}px"><button data-cat="${k}"><span class="icon">${ICONS[k]}</span><span class="stick"></span><span class="plate"><span class="name">${name}</span><span class="count">${ok ? `ถูกแล้ว ${ok} / ${list.length}` : `${list.length} ข้อ`}</span>${meter(ok, list.length)}</span></button></li>
+              <li class="prop ${other}" aria-hidden="true" style="top:${i * ROW + 56}px">${PROPS[i % PROPS.length]}</li>`;
             }).join('')}
+            <li aria-hidden="true">${way.svg}</li>
           </ul>
+          <div class="finish">
+            ${window.FLAG}
+            <h2>สนามสอบ</h2>
+            <button class="btn main big" data-exam>ทำข้อสอบ ${EXAM_SIZE} ข้อ</button>
+          </div>
         </section>
         <footer class="about">
           <p>โจทย์ ตัวเลือก และเฉลยรวบรวมจากคลิปติวของช่อง <a href="https://youtu.be/HSgTCWDRD5M" target="_blank" rel="noopener">ครูเทพ Driver</a> 8 คลิป ภาพป้ายวาดขึ้นใหม่ อาจต่างจากภาพในข้อสอบเล็กน้อย</p>
           <p>เว็บนี้ทำไว้ฝึกส่วนตัว ไม่ใช่ของกรมการขนส่งทางบก</p>
         </footer>
       </div>`);
-    drive('home', done / ALL.length);
+    bindTheme();
     on('[data-exam]', () => start('exam', 'ข้อสอบจำลอง', shuffle(ALL).slice(0, EXAM_SIZE)));
     on('[data-wrong]', () => start('practice', 'ข้อที่ตอบผิด', shuffle(missed)));
     on('[data-cat]', el => start('practice', CATS[el.dataset.cat], shuffle(ALL.filter(q => q.cat === el.dataset.cat))));
   }
 
   // ── หน้าการ์ดข้อสอบ ──
-  function showQuestion() {
+  function showQuestion(fresh = false) {
     const { mode, items, at, title } = run;
     const { q, order, pick } = items[at];
     const reveal = mode === 'practice' && pick !== null;
@@ -138,21 +166,25 @@
       return `<button class="choice ${cls}" data-pick="${c}" ${reveal ? 'disabled' : `aria-pressed="${c === pick}"`}><span class="n">${reveal && c === 0 ? TICK : reveal && c === pick ? CROSS : i + 1}</span><span>${tag}${esc(q.choices[c])}</span></button>`;
     }).join('');
 
+    const hot = reveal && pick === 0 && streak > 1;
+    SCENE.set('quiz', items.length > 1 ? at / (items.length - 1) : 0, lane);
     show(`
-      <div class="bar"><button class="plain" data-home>ออก</button><span>${esc(title)}</span><span>${at + 1} / ${items.length}</span></div>
-      <div class="road" aria-hidden="true"><div class="lane">${lane}</div><div class="track">${CAR}</div></div>
-      <article class="card">
+      <div class="bar"><button class="pill" data-home>ออก</button><span class="pill now">${esc(title)}</span><span class="pill">${at + 1} / ${items.length}</span>${themeBtn()}</div>
+      <article class="card${fresh ? ' fresh' : ''}">
+        <div class="cat">${ICONS[q.cat]}<span>${CATS[q.cat]}</span>${hot ? `<span class="streak">ถูกติดกัน ${streak} ข้อ</span>` : ''}</div>
+        <div class="in">
         <p class="q">${esc(q.q)}</p>
         ${pic(q)}
         <div class="choices">${choices}</div>
         ${reveal ? `<div class="after" role="status">${q.note ? `<p>${esc(q.note)}</p>` : ''}${q.en ? '<p>ข้อนี้แปลจากข้อสอบภาษาอังกฤษ ถ้อยคำในข้อสอบไทยอาจต่างไป</p>' : ''}<p>ที่มา ${source(q)}</p></div>` : ''}
+        </div>
       </article>
       <div class="nav">
         ${at > 0 ? '<button class="btn" data-prev>ข้อก่อนหน้า</button>' : ''}
         <button class="btn main" data-next>${last ? (mode === 'exam' ? 'ส่งคำตอบ' : 'ดูผล') : pick === null ? 'ข้าม' : 'ข้อต่อไป'}</button>
       </div>`);
 
-    drive('run', items.length > 1 ? at / (items.length - 1) : 0);
+    bindTheme();
     on('[data-pick]', el => choose(+el.dataset.pick));
     on('[data-next]', next);
     on('[data-prev]', prev);
@@ -165,13 +197,32 @@
       if (it.pick !== null) return;
       it.pick = c;
       mark(it.q, c === 0);
+      streak = c === 0 ? streak + 1 : 0;
     } else {
       it.pick = c;
     }
     const y = window.scrollY;
-    showQuestion();
+    showQuestion(true);
     window.scrollTo(0, y);
+    if (run.mode === 'practice' && c === 0) cheer(app.querySelector('.choice.ok'));
     app.querySelector('[data-next]').focus({ preventScroll: true });
+  }
+  // กระดาษสีเล็กๆ ตอนตอบถูก
+  function cheer(el) {
+    if (calm.matches || !el.animate) return;
+    const box = el.getBoundingClientRect(), colors = ['#f6c21c', '#e5383b', '#1257b8', '#27a35f', '#fff'];
+    for (let i = 0; i < 26; i++) {
+      const bit = document.createElement('span');
+      bit.className = 'bit';
+      bit.style.cssText = `left:${box.left + 24 + Math.random() * 60}px;top:${box.top + 10}px;background:${colors[i % 5]}`;
+      document.body.append(bit);
+      const x = Math.random() * 340 - 60, up = 70 + Math.random() * 130;
+      bit.animate([
+        { transform: 'none', opacity: 1 },
+        { transform: `translate(${x * .6}px, ${-up}px) rotate(${x * 2}deg)`, opacity: 1, offset: .4, easing: 'ease-in' },
+        { transform: `translate(${x}px, ${160}px) rotate(${x * 5}deg)`, opacity: 0 },
+      ], { duration: 900 + Math.random() * 500, easing: 'ease-out' }).onfinish = () => bit.remove();
+    }
   }
   function next() {
     if (run.at < run.items.length - 1) { run.at++; showQuestion(); return; }
@@ -190,6 +241,19 @@
     showHome();
   }
 
+  // ── หน้าปัดคะแนน ──
+  const SWEEP = 240;
+  function gauge(score, n) {
+    const pt = (f, r) => { const a = (150 + f * SWEEP) * Math.PI / 180; return [150 + r * Math.cos(a), 150 + r * Math.sin(a)].map(v => v.toFixed(1)); };
+    const arc = (f, c) => { const [x1, y1] = pt(0, 122), [x2, y2] = pt(f, 122); return f ? `<path d="M${x1} ${y1}A122 122 0 ${f * SWEEP > 180 ? 1 : 0} 1 ${x2} ${y2}" fill="none" stroke="${c}" stroke-width="16" stroke-linecap="round"/>` : ''; };
+    const step = n % 10 === 0 ? 10 : n % 5 === 0 ? n / 5 : n;
+    let marks = '';
+    for (let i = 0; i <= 50; i++) { const [a, b] = pt(i / 50, 108), [c, d] = pt(i / 50, i % 5 ? 101 : 95); marks += `<path d="M${a} ${b}L${c} ${d}" stroke="#8fa0b0" stroke-width="${i % 5 ? 1.5 : 3}"/>`; }
+    for (let v = 0; v <= n; v += step) { const [x, y] = pt(v / n, 79); marks += `<text x="${x}" y="${+y + 6}" font-size="16" fill="#e8eef4" text-anchor="middle">${v}</text>`; }
+    return `<svg class="gauge" viewBox="0 0 300 222" aria-hidden="true">${arc(1, '#2c3846')}${arc(score / n, '#f6c21c')}${marks}
+      <g class="needle" style="transform-origin:150px 150px;transform:rotate(${(score / n) * SWEEP}deg)"><path d="M150 150L${pt(0, 92).join(' ')}" stroke="#ff5a4d" stroke-width="5" stroke-linecap="round"/></g><circle cx="150" cy="150" r="11" fill="#ff5a4d"/><circle cx="150" cy="150" r="4" fill="#161d27"/></svg>`;
+  }
+
   // ── หน้าผลคะแนน ──
   function showResult() {
     const { items, mode, title } = run;
@@ -204,20 +268,22 @@
     }).filter(c => c[3]);
 
     run = { mode: 'result' };
+    SCENE.set('result', 1, items.map(it => `<i class="${it.pick === 0 ? 'ok' : it.pick === null ? '' : 'no'}"></i>`).join(''));
     show(`
       <div class="result">
-        <header class="board">
+        <header class="dash">
           <h1>${esc(title)}</h1>
+          ${gauge(score, items.length)}
           <p class="score">${score} / ${items.length}</p>
-          <p>${missed.length ? `${mode === 'exam' ? 'ตอบผิดหรือไม่ได้ตอบ' : 'ตอบผิด'} ${missed.length} ข้อ` : 'ไม่มีข้อที่ตอบผิด'}${skipped ? ` ข้ามไป ${skipped} ข้อ` : ''}</p>
+          <p class="sum">${missed.length ? `${mode === 'exam' ? 'ตอบผิดหรือไม่ได้ตอบ' : 'ตอบผิด'} ${missed.length} ข้อ` : 'ไม่มีข้อที่ตอบผิด'}${skipped ? ` ข้ามไป ${skipped} ข้อ` : ''}</p>
         </header>
         <div class="starts">
           ${missed.length ? '<button class="btn main" data-again>ทำข้อที่ผิดอีกครั้ง</button>' : ''}
           <button class="btn ${missed.length ? '' : 'main'}" data-home>กลับหน้าแรก</button>
         </div>
-        ${byCat.length > 1 ? `<section><h2>คะแนนแยกตามหมวด</h2><ul class="cats still">${byCat.map(([k, name, ok, n]) => `
-          <li><span class="icon">${ICONS[k]}</span><span class="name">${name}</span><span class="count">${ok} / ${n}</span></li>`).join('')}</ul></section>` : ''}
-        ${missed.length ? `<section><h2>ข้อที่ควรทบทวน</h2><ol class="review" style="margin-top:.75rem">${missed.map(({ q, pick }) => `
+        ${byCat.length > 1 ? `<section><h2>คะแนนแยกตามหมวด</h2><ul class="tally">${byCat.map(([k, name, ok, n]) => `
+          <li>${ICONS[k]}<div><div class="row"><span>${name}</span><span>${ok} / ${n}</span></div>${meter(ok, n)}</div></li>`).join('')}</ul></section>` : ''}
+        ${missed.length ? `<section><h2>ข้อที่ควรทบทวน</h2><ol class="review">${missed.map(({ q, pick }) => `
           <li>
             <p class="rq">${esc(q.q)}</p>
             ${pic(q)}
@@ -226,6 +292,7 @@
             <div class="after">${q.note ? `<p>${esc(q.note)}</p>` : ''}<p>ที่มา ${source(q)}</p></div>
           </li>`).join('')}</ol></section>` : ''}
       </div>`);
+    if (!calm.matches) app.querySelector('.needle').animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${(score / items.length) * SWEEP}deg)` }], { duration: 1300, easing: 'cubic-bezier(.3,1.3,.5,1)' });
     on('[data-again]', () => start('practice', 'ข้อที่ตอบผิด', shuffle(missed.map(it => it.q))));
     on('[data-home]', showHome);
   }

@@ -4,6 +4,8 @@
 
 - `questions.js` คลังข้อสอบ ตัวเลือกแรกของแต่ละข้อคือคำตอบที่ถูก
 - `signs.js` ภาพป้ายและสถานการณ์ วาดเป็น SVG
+- `scene.js` ฉากวิว ถนน และรถ วาดเป็น SVG
+- `fonts/` ฟอนต์ Mitr และ Anuphan (SIL Open Font License)
 - `app.js` การทำงานของหน้าเว็บ
 - `style.css` หน้าตา
 

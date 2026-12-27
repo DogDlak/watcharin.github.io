@@ -141,6 +141,4 @@
     car: tile(`<path d="M58 96l11-30q2-7 10-7h42q8 0 10 7l11 30q9 4 9 14v32h-20v-12H69v12H49v-32q0-10 9-14z" fill="#fff"/><path d="M71 94l8-23h42l8 23z" fill="${BLUE}"/><circle cx="67" cy="113" r="7" fill="${BLUE}"/><circle cx="133" cy="113" r="7" fill="${BLUE}"/>`),
     law: tile(`<rect x="42" y="62" width="116" height="78" rx="9" fill="#fff"/><circle cx="71" cy="90" r="11" fill="${BLUE}"/><path d="M52 124q3-19 19-19t19 19z" fill="${BLUE}"/>` + line(102, 84, 146, 84, BLUE, 7) + line(102, 101, 146, 101, BLUE, 7) + line(102, 118, 130, 118, BLUE, 7)),
   };
-  // รถมองจากด้านบน หันขวา ใช้บอกความคืบหน้า
-  window.CAR = `<svg class="car" viewBox="0 0 44 24" aria-hidden="true"><rect x="1" y="1" width="42" height="22" rx="7" fill="#e5383b"/><rect x="25" y="4" width="8" height="16" rx="2.5" fill="#fff" opacity=".9"/><rect x="7" y="4" width="5" height="16" rx="2" fill="#fff" opacity=".6"/><rect x="40" y="4" width="3" height="4" rx="1.5" fill="#ffe08a"/><rect x="40" y="16" width="3" height="4" rx="1.5" fill="#ffe08a"/></svg>`;
 })();
