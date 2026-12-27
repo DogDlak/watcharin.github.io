@@ -44,7 +44,7 @@
   }).join(', ');
 
   const mk = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const TICK = mk('M3.5 8.5l3 3 6-7'), CROSS = mk('M4 4l8 8M12 4l-8 8');
+  const TICK = mk('M3.5 8.5l3 3 6-7').replace('<path', '<path pathLength="1"'), CROSS = mk('M4 4l8 8M12 4l-8 8');
 
   let streak = 0; // ตอบถูกติดกันในโหมดฝึก
   let run = null; // { mode, title, items: [{ q, order, pick }], at }
@@ -59,6 +59,7 @@
   };
 
   const show = html => {
+    stopMap();
     app.innerHTML = html;
     window.scrollTo(0, 0);
     app.focus({ preventScroll: true });
@@ -69,13 +70,20 @@
 
   // ── สลับกลางวัน/กลางคืน ──
   const html = document.documentElement;
-  const themeName = () => (html.dataset.theme === 'night' ? 'กลางวัน' : 'กลางคืน');
-  const themeBtn = () => `<button class="pill" data-theme-toggle aria-label="เปลี่ยนเป็น${themeName()}">${themeName()}</button>`;
+  const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>';
+  const themeLabel = () => `เปลี่ยนเป็น${html.dataset.theme === 'night' ? 'กลางวัน' : 'กลางคืน'}`;
+  const themeIcon = () => (html.dataset.theme === 'night' ? SUN : MOON);
+  const tint = () => document.querySelector('meta[name="theme-color"]').setAttribute('content', html.dataset.theme === 'night' ? '#0b1637' : '#5cbdea');
+  const themeBtn = () => `<button class="pill round" data-theme-toggle aria-label="${themeLabel()}">${themeIcon()}</button>`;
+  tint();
   const bindTheme = () => on('[data-theme-toggle]', el => {
     html.dataset.theme = html.dataset.theme === 'night' ? 'day' : 'night';
     try { localStorage.setItem('driving-quiz-theme', html.dataset.theme); } catch {}
-    el.textContent = themeName();
-    el.setAttribute('aria-label', `เปลี่ยนเป็น${themeName()}`);
+    el.innerHTML = themeIcon();
+    el.setAttribute('aria-label', themeLabel());
+    tint();
+    SCENE.rise();
   });
   const meter = (ok, n) => `<span class="meter"><i style="width:${(ok / n) * 100}%"></i></span>`;
 
@@ -91,7 +99,49 @@
     }
     d += `C${px} ${py + 50} 70 ${h - 50} 70 ${h}`;
     const s = (c, w, more = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" ${more}/>`;
-    return { h, svg: `<svg class="way" viewBox="0 0 140 ${h}" height="${h}" aria-hidden="true">${s('var(--edge)', 46)}${s('var(--road)', 38)}${s('var(--yellow)', 3.5, 'stroke-dasharray="15 12"')}</svg>` };
+    return { h, d, svg: `<svg class="way" viewBox="0 0 140 ${h}" height="${h}" aria-hidden="true">${s('var(--edge)', 46)}${s('var(--road)', 38)}${s('var(--yellow)', 3.5, 'stroke-dasharray="15 12"')}</svg>` };
+  }
+
+  // รถคันเล็กวิ่งตามถนนเมื่อเลื่อนหน้าจอ
+  let stopMap = () => {};
+  function driveMap(way) {
+    const map = app.querySelector('.map'), el = app.querySelector('.mapcar');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', way.d);
+    const total = path.getTotalLength(), pts = [];
+    for (let i = 0; i <= 240; i++) { const p = path.getPointAtLength(total * i / 240); pts.push([p.x, p.y]); }
+    let now = null, frame = 0;
+    const draw = () => {
+      frame = 0;
+      const box = map.getBoundingClientRect();
+      const goal = Math.min(way.h - 24, Math.max(46, innerHeight * .55 - box.top));
+      if (now === null || calm.matches) now = goal;
+      now += (goal - now) * .16;
+      let i = pts.findIndex(p => p[1] >= now);
+      if (i < 1) i = 1;
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], t = (now - ay) / (by - ay || 1);
+      const len = Math.hypot(bx - ax, by - ay) || 1, dx = (bx - ax) / len, dy = (by - ay) / len;
+      // ขับชิดซ้าย: เลื่อนไปทางซ้ายของทิศที่รถวิ่ง
+      const x = ax + (bx - ax) * t + dy * 9.5, y = ay + (by - ay) * t - dx * 9.5;
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${(Math.atan2(dy, dx) * 180 / Math.PI + 90).toFixed(1)}deg)`;
+      if (Math.abs(goal - now) > .4) frame = requestAnimationFrame(draw);
+    };
+    const wake = () => { if (!frame) frame = requestAnimationFrame(draw); };
+    addEventListener('scroll', wake, { passive: true });
+    addEventListener('resize', wake);
+    draw();
+
+    // ป้ายข้างทางเด้งขึ้นเมื่อขับมาถึง (ชื่อหมวดเห็นตลอด)
+    let io;
+    if (!calm.matches && 'IntersectionObserver' in window) {
+      io = new IntersectionObserver(list => list.forEach(e => {
+        if (!e.isIntersecting) return;
+        e.target.classList.replace('wait', 'up');
+        io.unobserve(e.target);
+      }), { rootMargin: '0px 0px -12% 0px' });
+      app.querySelectorAll('.stop').forEach(li => { li.classList.add('wait'); io.observe(li); });
+    }
+    stopMap = () => { removeEventListener('scroll', wake); removeEventListener('resize', wake); cancelAnimationFrame(frame); if (io) io.disconnect(); stopMap = () => {}; };
   }
 
   // ── หน้าแรก ──
@@ -123,10 +173,10 @@
             ${names.map(([k, name], i) => {
               const list = ALL.filter(q => q.cat === k), ok = rightIn(list), side = i % 2 ? 'right' : 'left', other = i % 2 ? 'left' : 'right';
               return `
-              <li class="stop ${side}" style="top:${i * ROW}px"><button data-cat="${k}"><span class="icon">${ICONS[k]}</span><span class="stick"></span><span class="plate"><span class="name">${name}</span><span class="count">${ok ? `ถูกแล้ว ${ok} / ${list.length}` : `${list.length} ข้อ`}</span>${meter(ok, list.length)}</span></button></li>
+              <li class="stop ${side}" style="top:${i * ROW}px"><button data-cat="${k}"><span class="post"><span class="icon">${ICONS[k]}</span><span class="stick"></span></span><span class="plate"><span class="name">${name}</span><span class="count">${ok ? `ถูกแล้ว ${ok} / ${list.length}` : `${list.length} ข้อ`}</span>${meter(ok, list.length)}</span></button></li>
               <li class="prop ${other}" aria-hidden="true" style="top:${i * ROW + 56}px">${PROPS[i % PROPS.length]}</li>`;
             }).join('')}
-            <li aria-hidden="true">${way.svg}</li>
+            <li class="wayside" aria-hidden="true">${way.svg}<div class="mapcar">${window.TOPCAR}</div></li>
           </ul>
           <div class="finish">
             ${window.FLAG}
@@ -140,13 +190,14 @@
         </footer>
       </div>`);
     bindTheme();
+    driveMap(way);
     on('[data-exam]', () => start('exam', 'ข้อสอบจำลอง', shuffle(ALL).slice(0, EXAM_SIZE)));
     on('[data-wrong]', () => start('practice', 'ข้อที่ตอบผิด', shuffle(missed)));
     on('[data-cat]', el => start('practice', CATS[el.dataset.cat], shuffle(ALL.filter(q => q.cat === el.dataset.cat))));
   }
 
   // ── หน้าการ์ดข้อสอบ ──
-  function showQuestion(fresh = false) {
+  function showQuestion(fresh = false, dir = 1) {
     const { mode, items, at, title } = run;
     const { q, order, pick } = items[at];
     const reveal = mode === 'practice' && pick !== null;
@@ -170,9 +221,9 @@
     SCENE.set('quiz', items.length > 1 ? at / (items.length - 1) : 0, lane);
     show(`
       <div class="bar"><button class="pill" data-home>ออก</button><span class="pill now">${esc(title)}</span><span class="pill">${at + 1} / ${items.length}</span>${themeBtn()}</div>
-      <article class="card${fresh ? ' fresh' : ''}">
+      <article class="card ${fresh ? 'fresh' : dir > 0 ? 'ahead' : 'behind'}">
         <div class="cat">${ICONS[q.cat]}<span>${CATS[q.cat]}</span>${hot ? `<span class="streak">ถูกติดกัน ${streak} ข้อ</span>` : ''}</div>
-        <div class="in">
+        <div class="in${q.img ? ' haspic' : ''}">
         <p class="q">${esc(q.q)}</p>
         ${pic(q)}
         <div class="choices">${choices}</div>
@@ -204,7 +255,8 @@
     const y = window.scrollY;
     showQuestion(true);
     window.scrollTo(0, y);
-    if (run.mode === 'practice' && c === 0) cheer(app.querySelector('.choice.ok'));
+    if (run.mode !== 'practice') return;
+    if (c === 0) { SCENE.hop(); cheer(app.querySelector('.choice.ok')); } else SCENE.brake();
     app.querySelector('[data-next]').focus({ preventScroll: true });
   }
   // กระดาษสีเล็กๆ ตอนตอบถูก
@@ -234,7 +286,7 @@
     }
     showResult();
   }
-  function prev() { if (run.at > 0) { run.at--; showQuestion(); } }
+  function prev() { if (run.at > 0) { run.at--; showQuestion(false, -1); } }
   function leave() {
     const answered = run.items.some(it => it.pick !== null);
     if (run.mode === 'exam' && answered && !confirm('ออกจากข้อสอบชุดนี้ไหม คำตอบชุดนี้จะหายไป')) return;
@@ -292,6 +344,17 @@
             <div class="after">${q.note ? `<p>${esc(q.note)}</p>` : ''}<p>ที่มา ${source(q)}</p></div>
           </li>`).join('')}</ol></section>` : ''}
       </div>`);
+    // คะแนนนับขึ้นพร้อมเข็ม
+    const label = app.querySelector('.score');
+    if (!calm.matches) {
+      const t0 = performance.now();
+      const count = t => {
+        const f = Math.min(1, Math.max(0, (t - t0) / 1100));
+        label.textContent = `${Math.round(score * (1 - (1 - f) ** 3))} / ${items.length}`;
+        if (f < 1 && label.isConnected) requestAnimationFrame(count);
+      };
+      requestAnimationFrame(count);
+    }
     if (!calm.matches) app.querySelector('.needle').animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${(score / items.length) * SWEEP}deg)` }], { duration: 1300, easing: 'cubic-bezier(.3,1.3,.5,1)' });
     on('[data-again]', () => start('practice', 'ข้อที่ตอบผิด', shuffle(missed.map(it => it.q))));
     on('[data-home]', showHome);
@@ -305,5 +368,13 @@
     else if (e.key === 'ArrowLeft') prev();
   });
 
+  // ทำให้ปุ่มตอบสนองตอนแตะใน Safari บน iOS
+  document.addEventListener('touchstart', () => {}, { passive: true });
+
   showHome();
+  if (!calm.matches) {
+    document.body.classList.add('intro');
+    setTimeout(() => document.body.classList.remove('intro'), 1800);
+    SCENE.intro();
+  }
 })();

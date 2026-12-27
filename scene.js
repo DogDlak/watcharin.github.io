@@ -29,15 +29,23 @@
     <path d="M6 46h117v4q0 4-4 4H10q-4 0-4-4z" fill="#b92a2f"/>
     <path d="M36 30l9-7q2-2 6-2h10v9zM66 21h9q4 0 6 2l10 7H66z" fill="#d7f0fb"/>
     <circle cx="71" cy="27" r="4" fill="#3a2b22"/>
-    <rect x="114" y="36" width="8" height="7" rx="3" fill="#ffe79a"/><rect x="6" y="36" width="6" height="7" rx="2" fill="#ffb3a7"/>
+    <rect x="114" y="36" width="8" height="7" rx="3" fill="#ffe79a"/><rect class="tail" x="6" y="36" width="6" height="7" rx="2" fill="#ffb3a7"/>
     ${wheel(31)}${wheel(98)}</svg>`;
 
-  root.innerHTML = `<div class="stars"></div><div class="orb"></div><div class="clouds"></div><div class="far"></div><div class="mid"></div><div class="near"></div>
-    <div class="road"><div class="lane"></div></div><div class="posts"><i></i><i></i></div><div class="drive"><div class="car">${car}</div></div>`;
+  const bird = (x, y) => `<svg style="left:${x}px;top:${y}px" viewBox="0 0 24 12"><path d="M1 4Q7 0 12 8Q17 0 23 4" fill="none" stroke="#33505f" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+  const tuktuk = `<g><path d="M22 74V40q0-10 10-10h50q8 0 12 8l14 24q4 4 4 12z" fill="#1d7fc4"/><path d="M26 34h66l-6-10H34z" fill="#f4c542"/><path d="M32 40h22v18H32zM60 40h20l9 18H60z" fill="#eaf7ff"/><rect x="20" y="62" width="92" height="6" fill="#f4c542"/><circle cx="40" cy="78" r="12" fill="#22262b"/><circle cx="40" cy="78" r="5" fill="#d9dee3"/><circle cx="98" cy="78" r="12" fill="#22262b"/><circle cx="98" cy="78" r="5" fill="#d9dee3"/></g>`;
+
+  root.innerHTML = `<div class="stars"></div><div class="birds">${bird(0, 14)}${bird(26, 4)}${bird(48, 18)}</div><div class="orb"></div><div class="clouds"></div><div class="far"></div><div class="mid"></div><div class="near"></div>
+    <div class="road"><div class="lane"></div></div><div class="posts"><i></i><i></i></div><div class="drive"><div class="car">${car}</div></div><div class="oncoming"><svg viewBox="0 0 130 100">${tuktuk}</svg></div>`;
   const $ = s => root.querySelector(s);
   Object.entries({ stars, clouds, far, mid, near }).forEach(([k, v]) => { $('.' + k).style.backgroundImage = v; });
 
-  let shift = 0, timer;
+  let timer;
+  const roll = ms => {
+    root.classList.add('moving');
+    clearTimeout(timer);
+    timer = setTimeout(() => root.classList.remove('moving'), ms);
+  };
   window.SCENE = {
     // view: 'home' | 'quiz' | 'result', spot: ตำแหน่งรถ 0-1
     set(view, spot, lane = '') {
@@ -45,14 +53,35 @@
       $('.lane').innerHTML = lane;
       const el = $('.car'), left = `calc((100% - var(--car)) * ${spot})`;
       if (el.dataset.spot === `${spot}`) return;
-      shift += (spot - (+el.dataset.spot || 0)) * 1800;
       el.dataset.spot = spot;
       el.style.left = left;
-      root.style.setProperty('--shift', `${-shift}px`);
+      root.style.setProperty('--shift', `${-spot * 1800}px`);
+      if (!calm.matches) roll(900);
+    },
+    // เปิดเว็บครั้งแรก: รถขับเข้ามาจอดใต้ป้าย
+    intro() {
       if (calm.matches) return;
-      root.classList.add('moving');
-      clearTimeout(timer);
-      timer = setTimeout(() => root.classList.remove('moving'), 900);
+      roll(1500);
+      $('.car').animate([{ transform: 'translateX(-70vw)' }, { transform: 'none' }], { duration: 1500, easing: 'cubic-bezier(.15,.75,.3,1)' });
+    },
+    // ตอบถูก: รถกระโดดดีใจ
+    hop() {
+      if (calm.matches) return;
+      $('.car svg').animate([
+        { transform: 'none' }, { transform: 'translateY(-20px) rotate(-7deg)', offset: .35 },
+        { transform: 'translateY(0) rotate(2deg)', offset: .7 }, { transform: 'translateY(-5px)', offset: .84 }, { transform: 'none' },
+      ], { duration: 620, easing: 'ease-out' });
+    },
+    // ตอบผิด: เบรก ไฟท้ายแดง
+    brake() {
+      if (calm.matches) return;
+      $('.car svg').animate([{ transform: 'none' }, { transform: 'translateX(7px) rotate(2.5deg)', offset: .3 }, { transform: 'translateX(4px) rotate(-1deg)', offset: .7 }, { transform: 'none' }], { duration: 480, easing: 'ease-out' });
+      $('.tail').animate([{ fill: '#ff2b1c' }, { fill: '#ff2b1c', offset: .8 }, { fill: '#ffb3a7' }], { duration: 1100 });
+    },
+    // สลับกลางวัน/กลางคืน: พระอาทิตย์หรือพระจันทร์ขึ้น
+    rise() {
+      if (calm.matches) return;
+      $('.orb').animate([{ transform: 'translate(-40px, 190px)' }, { transform: 'none' }], { duration: 900, easing: 'cubic-bezier(.2,.8,.3,1.1)' });
     },
   };
 
@@ -62,12 +91,14 @@
     prop(palm(38, 96, 1) + palm(72, 98, .75) + tree(102, 98, .9)),
     prop(chedi(65, 97, 1)),
     prop(house(62, 96, 1.15) + tree(116, 97, .6)),
-    prop(`<ellipse cx="65" cy="66" rx="60" ry="28" fill="#6cc3e0"/><ellipse cx="65" cy="62" rx="48" ry="20" fill="#8ad4ec"/><path d="M36 60h56q-6 14-16 14H52q-12 0-16-14z" fill="#9b5b32"/><path d="M52 60q0-16 14-16t14 16z" fill="#f4c542"/>`),
-    prop(`<g><path d="M22 74V40q0-10 10-10h50q8 0 12 8l14 24q4 4 4 12z" fill="#1d7fc4"/><path d="M26 34h66l-6-10H34z" fill="#f4c542"/><path d="M32 40h22v18H32zM60 40h20l9 18H60z" fill="#eaf7ff"/><rect x="20" y="62" width="92" height="6" fill="#f4c542"/><circle cx="40" cy="78" r="12" fill="#22262b"/><circle cx="40" cy="78" r="5" fill="#d9dee3"/><circle cx="98" cy="78" r="12" fill="#22262b"/><circle cx="98" cy="78" r="5" fill="#d9dee3"/></g>`),
+    prop(`<ellipse cx="65" cy="66" rx="60" ry="28" fill="#6cc3e0"/><ellipse cx="65" cy="62" rx="48" ry="20" fill="#8ad4ec"/><g class="bob"><path d="M36 60h56q-6 14-16 14H52q-12 0-16-14z" fill="#9b5b32"/><path d="M52 60q0-16 14-16t14 16z" fill="#f4c542"/></g>`),
+    prop(tuktuk),
     prop(karst(40, 34, 78, '#6fa79a', 98) + karst(84, 38, 58, '#86bfb4', 98) + tree(64, 98, .6)),
     prop(`<rect x="14" y="18" width="102" height="14" rx="3" fill="#e5383b"/><path d="M28 32v64M102 32v64" stroke="#c9d0d6" stroke-width="7"/><rect x="50" y="48" width="30" height="48" rx="4" fill="#fff"/><rect x="55" y="54" width="20" height="13" rx="2" fill="#1257b8"/><path d="M80 60q12 0 12 12v10q0 6-6 6" fill="none" stroke="#22262b" stroke-width="4"/>`),
     prop([0, 1, 2, 3].map(r => `<path d="M${8 + r * 4} ${94 - r * 16}h${114 - r * 8}" stroke="${r % 2 ? '#e2c94f' : '#c9b53d'}" stroke-width="11" stroke-linecap="round"/>`).join('') + palm(104, 44, .6)),
     prop(tree(34, 97, 1.1) + tree(70, 98, .8) + palm(104, 97, .95)),
   ];
-  window.FLAG = prop(`<path d="M20 98V8" stroke="#8b857c" stroke-width="6"/>${Array.from({ length: 24 }, (_, i) => `<rect x="${23 + (i % 6) * 13}" y="${8 + Math.floor(i / 6) * 13}" width="13" height="13" fill="${(i % 6 + Math.floor(i / 6)) % 2 ? '#fff' : '#17181a'}"/>`).join('')}`);
+  window.FLAG = prop(`<path d="M20 98V8" stroke="#8b857c" stroke-width="6"/><g class="wave">${Array.from({ length: 24 }, (_, i) => `<rect x="${23 + (i % 6) * 13}" y="${8 + Math.floor(i / 6) * 13}" width="13" height="13" fill="${(i % 6 + Math.floor(i / 6)) % 2 ? '#fff' : '#17181a'}"/>`).join('')}</g>`);
+  // รถมองจากด้านบน วิ่งบนถนนแผนที่ตามการเลื่อนหน้าจอ
+  window.TOPCAR = `<svg viewBox="-12 -21 24 42" aria-hidden="true"><rect x="-9" y="-19" width="18" height="38" rx="6" fill="#e5383b"/><rect x="-6.5" y="-10" width="13" height="7" rx="2" fill="#d7f0fb"/><rect x="-6.5" y="9" width="13" height="4.5" rx="2" fill="#d7f0fb"/><rect x="-5" y="-1" width="10" height="6" rx="1.5" fill="#f6c21c"/><circle cx="-6" cy="-18" r="1.8" fill="#ffe79a"/><circle cx="6" cy="-18" r="1.8" fill="#ffe79a"/></svg>`;
 })();

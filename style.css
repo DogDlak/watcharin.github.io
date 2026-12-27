@@ -49,18 +49,29 @@
   --dim: brightness(.42) saturate(.8) hue-rotate(12deg);
 }
 
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+/* ให้สีท้องฟ้าค่อยๆ เปลี่ยนตอนสลับกลางวัน/กลางคืน */
+@property --sky-1 { syntax: "<color>"; inherits: true; initial-value: #5cbdea; }
+@property --sky-2 { syntax: "<color>"; inherits: true; initial-value: #d9f3fb; }
+@property --grass { syntax: "<color>"; inherits: true; initial-value: #c3e39a; }
+
+/* ขนาดฉาก: --h สูงทั้งฉาก, --r ความสูงถนน, --car ความกว้างรถ */
+body { --h: 200px; --r: 48px; --car: 92px; }
+body[data-view="home"] { --h: 480px; --r: 84px; --car: 150px; }
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--sky-1); transition: --sky-1 .8s, --sky-2 .8s, --grass .8s; }
 body {
   position: relative;
   margin: 0;
   min-height: 100vh;
+  min-height: 100lvh;
+  overflow-x: hidden;
   overflow-x: clip;
   background: var(--grass);
   color: var(--ink);
   font: 400 1.0625rem/1.65 Anuphan, "Noto Sans Thai", "Leelawadee UI", Thonburi, sans-serif;
 }
-main { position: relative; max-width: 44rem; margin: 0 auto; padding: 0 1rem 4rem; outline: none; }
+main { position: relative; max-width: 44rem; margin: 0 auto; padding: 0 max(1rem, env(safe-area-inset-right)) calc(3rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); outline: none; }
 h1, h2, p, ul, ol { margin: 0; }
 h1, h2, .btn, .pill, .stop .name, .score, .cat, .choice .n { font-family: Mitr, Anuphan, sans-serif; font-weight: 500; }
 h1 { line-height: 1.3; text-wrap: balance; }
@@ -72,19 +83,20 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 main:focus-visible { outline: none !important; }
 
 /* ───── ฉาก ───── */
-#scene { --h: 480px; --r: 84px; --car: 150px; position: absolute; inset: 0 0 auto; height: var(--h); overflow: hidden; background: linear-gradient(var(--sky-1), var(--sky-2) 78%); }
-body:not([data-view="home"]) #scene { --h: 200px; --r: 48px; --car: 92px; }
+#scene { position: absolute; inset: 0 0 auto; height: var(--h); overflow: hidden; background: linear-gradient(var(--sky-1), var(--sky-2) 78%); }
 #scene > div { position: absolute; }
-#scene .far, #scene .mid, #scene .near { left: 0; right: 0; background-repeat: repeat-x; background-position: 0 100%; filter: var(--dim); transition: background-position .9s cubic-bezier(.3,.7,.3,1); }
-#scene .far { bottom: calc(var(--r) + 60px); height: 200px; background-position-x: calc(var(--shift, 0px) * .12); }
-#scene .mid { bottom: calc(var(--r) - 6px); height: 170px; background-position-x: calc(var(--shift, 0px) * .3); }
-#scene .near { bottom: calc(var(--r) - 2px); height: 120px; background-position-x: calc(var(--shift, 0px) * .7); }
+#scene .far, #scene .mid, #scene .near { left: 0; width: calc(100% + 1300px); background-repeat: repeat-x; background-position: 0 100%; filter: var(--dim); transition: transform .9s cubic-bezier(.3,.7,.3,1); }
+#scene .far { bottom: calc(var(--r) + 60px); height: 200px; transform: translate3d(calc(var(--shift, 0px) * .12), 0, 0); }
+#scene .mid { bottom: calc(var(--r) - 6px); height: 170px; transform: translate3d(calc(var(--shift, 0px) * .3), 0, 0); }
+#scene .near { bottom: calc(var(--r) - 2px); height: 120px; transform: translate3d(calc(var(--shift, 0px) * .7), 0, 0); }
 body:not([data-view="home"]) #scene .far { bottom: 40px; }
 body:not([data-view="home"]) #scene .mid { bottom: 0; }
-#scene .clouds { top: 0; left: 0; width: calc(100% + 1000px); height: 160px; opacity: .9; }
+#scene .clouds { top: 0; left: 0; width: calc(100% + 1000px); height: 160px; opacity: .9; animation: drift 100s linear infinite; }
+@keyframes drift { to { transform: translate3d(-1000px, 0, 0); } }
 #scene .stars { inset: 0; opacity: 0; }
 #scene .orb { top: 34px; right: max(24px, calc(50vw - 30rem)); width: 74px; height: 74px; border-radius: 50%; background: #ffd94d; box-shadow: 0 0 0 14px rgb(255 217 77 / .28); }
-[data-theme="night"] #scene .stars { opacity: .9; }
+[data-theme="night"] #scene .stars { opacity: .9; animation: twinkle 3.5s ease-in-out infinite alternate; }
+@keyframes twinkle { to { opacity: .45; } }
 [data-theme="night"] #scene .clouds { opacity: .1; }
 [data-theme="night"] #scene .orb { background: #f4f1dc; box-shadow: inset -14px -6px 0 #cfcbb0; }
 
@@ -94,6 +106,16 @@ body[data-view="home"] #scene .road { background: repeating-linear-gradient(90de
 .car { position: absolute; bottom: calc(var(--r) * .5); left: 0; width: var(--car); transition: left .9s cubic-bezier(.3,.7,.3,1); }
 body:not([data-view="home"]) .car { bottom: 22px; }
 .car svg { display: block; width: 156%; overflow: visible; font-family: Mitr, sans-serif; }
+/* นกบินผ่านตอนกลางวัน และตุ๊กตุ๊กสวนมาเป็นระยะ เฉพาะหน้าแรก */
+#scene .birds { top: 96px; left: 0; width: 72px; height: 32px; animation: fly 26s linear infinite; }
+#scene .birds svg { position: absolute; width: 22px; animation: flap .5s ease-in-out infinite alternate; }
+@keyframes fly { from { transform: translate3d(-90px, 30px, 0); } 60%, to { transform: translate3d(105vw, -30px, 0); } }
+@keyframes flap { to { transform: scaleY(.35); } }
+[data-theme="night"] #scene .birds { display: none; }
+#scene .oncoming { bottom: 4px; left: 0; width: 92px; transform: translate3d(-120px, 0, 0); animation: pass 17s linear 3s infinite; }
+#scene .oncoming svg { display: block; transform: scaleX(-1); }
+@keyframes pass { from { transform: translate3d(105vw, 0, 0); } 32%, to { transform: translate3d(-120px, 0, 0); } }
+body:not([data-view="home"]) #scene :is(.birds, .oncoming) { display: none; }
 .wheel { transform-box: fill-box; transform-origin: center; }
 .moving .wheel { animation: roll .45s linear infinite; }
 .beam { opacity: 0; }
@@ -110,15 +132,19 @@ body:not([data-view="home"]) .car { bottom: 22px; }
 .btn { padding: .75rem 1.35rem; border: 0; border-radius: 12px; background: var(--card); box-shadow: 0 4px 0 rgb(23 36 46 / .22); }
 .btn.main { background: var(--yellow); color: #1f1a05; box-shadow: 0 4px 0 #b98c00; }
 .btn.big { padding: .95rem 1.8rem; font-size: 1.2rem; }
-.btn:hover { filter: brightness(1.05); }
 .btn:active { transform: translateY(4px); box-shadow: 0 0 0 transparent; }
 .pill { padding: .35rem .95rem; border: 0; border-radius: 99px; background: var(--card); color: var(--ink); font-size: .95rem; line-height: 1.6; white-space: nowrap; font-variant-numeric: tabular-nums; }
-button.pill:hover { background: var(--yellow); color: #1f1a05; }
+.pill { display: inline-grid; place-items: center; min-height: 44px; }
+.pill.round { width: 44px; padding: 0; }
+.pill.round svg { display: block; width: 22px; height: 22px; }
+button.pill:active { background: var(--yellow); color: #1f1a05; }
 
 /* ───── หน้าแรก ───── */
-.hero { display: flex; flex-direction: column; height: 480px; padding: 1rem 0 154px; }
+.hero { display: flex; flex-direction: column; height: var(--h); padding: 1rem 0 calc(var(--r) + 70px); }
 .hero .pill { align-self: flex-start; }
 .board { position: relative; margin-top: auto; padding: 1.75rem 1.75rem 1.6rem; border-radius: 18px; background: var(--sign); color: #fff; text-align: center; }
+.intro .board { animation: hang 1s cubic-bezier(.3,1.35,.45,1); }
+@keyframes hang { from { transform: translateY(-320px) rotate(-3deg); } }
 .board::before { content: ""; position: absolute; inset: 7px; border: 3px solid #fff; border-radius: 12px; pointer-events: none; }
 .board h1 { font-size: clamp(1.7rem, 7.4vw, 3rem); }
 .board p { font-size: 1.05rem; }
@@ -131,20 +157,33 @@ body:not([data-view="home"]) #scene .posts { display: none; }
 /* ถนนแผนที่ */
 .maphead { text-align: center; color: var(--on-grass); }
 .map { position: relative; list-style: none; padding: 0; margin: 1rem 0 0; }
-.map .way { position: absolute; top: 0; left: 50%; width: 140px; margin-left: -70px; -webkit-mask: linear-gradient(transparent, #000 60px); mask: linear-gradient(transparent, #000 60px); }
+.map .way { position: absolute; top: 0; left: 0; width: 140px; -webkit-mask: linear-gradient(transparent, #000 60px); mask: linear-gradient(transparent, #000 60px); }
 .stop, .prop { position: absolute; width: calc(50% - 62px); display: flex; justify-content: center; }
 .stop.right, .prop.right { right: 0; }
 .stop { z-index: 1; }
 .stop button { display: grid; justify-items: center; width: 100%; max-width: 15rem; padding: 0; border: 0; border-radius: 12px; background: none; text-align: center; }
+/* รถบนถนนแผนที่ */
+.wayside { position: absolute; top: 0; left: 50%; width: 140px; margin-left: -70px; }
+.mapcar { position: absolute; top: -21px; left: -12px; width: 24px; height: 42px; will-change: transform; }
+.mapcar svg { display: block; width: 24px; height: 42px; }
+
+.stop .post { display: grid; justify-items: center; transform-origin: 50% 100%; }
+.stop.wait .post { transform: scaleY(0); }
+.stop.up .post { animation: raise .7s cubic-bezier(.3,1.5,.5,1); }
+@keyframes raise { from { transform: scaleY(0) rotate(-16deg); } }
+.stop button:active .plate { background: var(--yellow); color: #1f1a05; }
+.stop button:active .count { color: inherit; }
+.bob { animation: bob 2.6s ease-in-out infinite alternate; }
+@keyframes bob { from { transform: translate(-3px, 1px) rotate(-1.5deg); } to { transform: translate(3px, -2px) rotate(1.5deg); } }
+.bob, .wave { transform-box: fill-box; transform-origin: 50% 50%; }
+.wave { transform-origin: 0 50%; animation: wave 1.4s ease-in-out infinite alternate; }
+@keyframes wave { from { transform: skewY(-5deg); } to { transform: skewY(5deg) scaleX(.95); } }
 .stop .icon { transition: transform .2s; transform-origin: 50% 100%; }
 .stop .icon svg { display: block; width: 84px; height: 84px; }
 .stop .stick { width: 7px; height: 14px; background: #98a2ab; }
 .stop .plate { width: 100%; padding: .5rem .7rem .7rem; border-radius: 12px; background: var(--card); }
 .stop .name { display: block; line-height: 1.35; text-wrap: balance; }
 .stop .count { display: block; color: var(--soft); font-size: .9rem; font-variant-numeric: tabular-nums; }
-.stop button:hover .icon { transform: rotate(-5deg) scale(1.08); }
-.stop button:hover .plate { background: var(--yellow); color: #1f1a05; }
-.stop button:hover .count { color: inherit; }
 .meter { display: block; height: 7px; margin-top: .35rem; border-radius: 9px; background: var(--rule); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: 9px; background: #27a35f; }
 .prop svg { width: 112px; height: auto; }
@@ -155,9 +194,21 @@ body:not([data-view="home"]) #scene .posts { display: none; }
 .about a { color: inherit; font-weight: 600; }
 
 /* ───── ข้อสอบ ───── */
-.bar { display: flex; align-items: flex-start; gap: .5rem; height: 216px; padding-top: .8rem; }
+.bar { display: flex; align-items: flex-start; gap: .5rem; height: calc(var(--h) + 16px); padding-top: .8rem; }
 .bar .now { margin: 0 auto; }
 .card { border-radius: 18px; background: var(--card); overflow: hidden; }
+/* การ์ดเข้ามาตามทิศที่รถวิ่ง: ข้อต่อไปมาจากขวา ข้อก่อนหน้ามาจากซ้าย */
+.card.ahead { animation: ahead .42s cubic-bezier(.2,.85,.3,1); }
+.card.behind { animation: behind .42s cubic-bezier(.2,.85,.3,1); }
+@keyframes ahead { from { transform: translateX(110%) rotate(2deg); } }
+@keyframes behind { from { transform: translateX(-110%) rotate(-2deg); } }
+.ahead .pic svg, .behind .pic svg { animation: swing .7s .22s cubic-bezier(.3,1.5,.5,1) backwards; }
+@keyframes swing { from { transform: rotate(-9deg) scale(.86); } }
+.fresh .streak { animation: pop .5s cubic-bezier(.3,1.7,.5,1); }
+@keyframes pop { from { transform: scale(.3); } }
+.fresh .choice.ok .n { animation: pop .45s cubic-bezier(.3,1.7,.5,1); }
+.fresh .choice.ok .n path { stroke-dasharray: 1; animation: tick .4s .12s ease-out backwards; }
+@keyframes tick { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .cat { display: flex; align-items: center; gap: .7rem; padding: .55rem 1.5rem; background: var(--sign); color: #fff; }
 .cat svg { display: block; flex: none; width: 34px; height: 34px; }
 .cat .streak { margin-left: auto; padding: .05rem .7rem; border-radius: 99px; background: var(--yellow); color: #1f1a05; font-size: .9rem; white-space: nowrap; }
@@ -169,8 +220,8 @@ body:not([data-view="home"]) #scene .posts { display: none; }
 .choice { display: grid; grid-template-columns: 2.1rem 1fr; align-items: center; gap: .85rem; width: 100%; padding: .7rem .9rem; border: 2px solid var(--rule); border-radius: 12px; background: var(--card); text-align: left; }
 .choice .n { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 9px; background: var(--panel); color: var(--ink); }
 .choice .n svg { width: 1.2rem; height: 1.2rem; }
-.choice:not(:disabled):hover { border-color: var(--link); }
-.choice:not(:disabled):hover .n { background: var(--yellow); color: #1f1a05; }
+.choice { transition: transform .12s; }
+.choice:not(:disabled):active { transform: scale(.98); border-color: var(--link); }
 .choice:disabled { cursor: default; color: inherit; }
 .choice.picked { border-color: var(--link); background: var(--panel); }
 .choice.picked .n { background: var(--sign); color: #fff; }
@@ -189,13 +240,15 @@ body:not([data-view="home"]) #scene .posts { display: none; }
 .bit { position: fixed; z-index: 5; width: 10px; height: 14px; border-radius: 2px; pointer-events: none; }
 
 /* ───── ผลคะแนน ───── */
-.result { display: grid; gap: 1.75rem; padding-top: 220px; }
+.result { display: grid; gap: 1.75rem; padding-top: calc(var(--h) + 20px); }
 .result h2 { color: var(--on-grass); }
 .dash { display: grid; justify-items: center; padding: 1.5rem 1.25rem 1.6rem; border-radius: 40px 40px 18px 18px; background: #1b2532; color: #fff; text-align: center; }
 .dash h1 { font-size: 1.5rem; }
 .gauge { width: min(100%, 21rem); margin-top: .5rem; font-family: Mitr, sans-serif; }
 .score { margin-top: -1rem; font-size: 3rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .dash .sum { margin-top: .7rem; color: #cbd6e0; }
+.tally .meter i { transform-origin: 0 50%; animation: fill .9s .35s cubic-bezier(.2,.8,.3,1) backwards; }
+@keyframes fill { from { transform: scaleX(0); } }
 .tally { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .1rem 2rem; padding: .75rem 1.35rem; margin-top: .85rem; border-radius: 14px; background: var(--card); }
 .tally li { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: .85rem; padding: .55rem 0; }
 .tally svg { display: block; width: 44px; height: 44px; }
@@ -208,20 +261,79 @@ body:not([data-view="home"]) #scene .posts { display: none; }
 .review .you { color: var(--bad); }
 .review .ans { color: var(--good); font-weight: 500; }
 
+/* เมาส์เท่านั้น: บนจอสัมผัสสถานะ hover จะค้างหลังแตะ */
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { filter: brightness(1.05); }
+  button.pill:hover { background: var(--yellow); color: #1f1a05; }
+  .stop button:hover .icon { transform: rotate(-5deg) scale(1.08); }
+  .stop button:hover .plate { background: var(--yellow); color: #1f1a05; }
+  .stop button:hover .count { color: inherit; }
+  .choice:not(:disabled):hover { border-color: var(--link); }
+  .choice:not(:disabled):hover .n { background: var(--yellow); color: #1f1a05; }
+}
+
+/* ───── มือถือแนวตั้ง ───── */
 @media (max-width: 34rem) {
-  #scene { --car: 124px; }
+  body { --h: 164px; --r: 44px; --car: 84px; }
+  body[data-view="home"] { --h: 460px; --car: 124px; }
   .card .in { padding: 1.1rem 1.1rem 1.25rem; }
   .cat { padding: .5rem 1.1rem; }
   .card .q { font-size: 1.18rem; }
-  .pic svg { height: 9rem; }
+  .pic { padding: .8rem; }
+  .pic svg { height: 8.5rem; }
   .lane { gap: 2px; }
-  .pill { padding: .3rem .75rem; font-size: .88rem; }
-  .bar .now { overflow: hidden; text-overflow: ellipsis; }
+  .pill { padding: .3rem .8rem; font-size: .9rem; }
+  .bar { gap: .4rem; }
+  .bar .now { min-width: 0; overflow: hidden; }
   .stop, .prop { width: calc(50% - 50px); }
   .stop .icon svg { width: 72px; height: 72px; }
   .stop .name { font-size: .98rem; }
   .prop svg { width: 92px; }
+  .go .btn, .finish .btn { width: 100%; }
+  .go .starts { width: 100%; }
 }
+@media (pointer: coarse), (max-width: 34rem), (max-height: 32rem) and (orientation: landscape) {
+  /* ปุ่มข้อต่อไปติดขอบล่างจอ กดด้วยนิ้วโป้งได้โดยไม่ต้องเลื่อน */
+  .nav { position: sticky; bottom: 0; z-index: 2; margin: 0 -1rem; padding: .9rem 1rem calc(.9rem + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--grass) 35%); }
+  .nav .btn { min-height: 50px; }
+  .nav .main { flex: 1; max-width: 16rem; }
+}
+@media (max-width: 21.5rem) {
+  .bar .now { display: none; }
+  .bar [data-home] { margin-right: auto; }
+  .stop, .prop { width: calc(50% - 44px); }
+  .stop .name { font-size: .9rem; }
+  .btn { padding-inline: 1rem; }
+}
+
+/* ───── มือถือแนวนอน: ฉากเตี้ยลง ภาพอยู่ซ้าย ตัวเลือกอยู่ขวา ───── */
+@media (max-height: 32rem) and (orientation: landscape) {
+  body { --h: 104px; --r: 34px; --car: 66px; }
+  body[data-view="home"] { --h: 336px; --r: 60px; --car: 112px; }
+  main { max-width: 56rem; }
+  body:not([data-view="home"]) .car { bottom: 16px; }
+  body:not([data-view="home"]) #scene .orb { display: none; }
+  .lane { bottom: 5px; }
+  .board { padding: 1.1rem 1.5rem 1rem; }
+  .board h1 { font-size: 2rem; }
+  .hero { padding-top: .6rem; }
+  .in.haspic { display: grid; grid-template-columns: 15rem 1fr; gap: 0 1.25rem; align-items: start; }
+  .in.haspic .q, .in.haspic .after { grid-column: 1 / -1; }
+  .in.haspic .pic svg { height: 8.5rem; }
+  .in.haspic .pic { margin-top: 1rem; }
+  .in.haspic .choices { margin-top: 1rem; }
+}
+
+/* ───── แท็บเล็ต ───── */
+@media (min-width: 46rem) and (min-height: 45rem) {
+  body { --h: 230px; --car: 112px; }
+  body[data-view="home"] { --h: 520px; }
+  main { max-width: 46rem; }
+  .card .q { font-size: 1.45rem; }
+  .choice { padding-block: .9rem; font-size: 1.125rem; }
+  .pic svg { height: 13rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }
 }

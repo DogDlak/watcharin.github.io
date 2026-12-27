@@ -2,25 +2,32 @@
 <html lang="th">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ฝึกทำข้อสอบใบขับขี่</title>
   <meta name="description" content="ฝึกทำข้อสอบใบขับขี่แบบเลือกตอบ 4 ข้อ รวบรวมจากคลิปติวของช่องครูเทพ Driver">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231257b8'/%3E%3Cpath d='M16 4v6M16 13v6M16 22v6' stroke='%23f6c21c' stroke-width='4'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#5cbdea">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ข้อสอบใบขับขี่">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <script>
     (() => {
       let t; try { t = localStorage.getItem('driving-quiz-theme'); } catch {}
       document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day');
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-view="home">
   <div id="scene" aria-hidden="true"></div>
   <main id="app" tabindex="-1"></main>
   <noscript>หน้านี้ต้องเปิดใช้งาน JavaScript</noscript>
   <script src="questions.js?v=2"></script>
-  <script src="signs.js?v=3"></script>
-  <script src="scene.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="signs.js?v=4"></script>
+  <script src="scene.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
